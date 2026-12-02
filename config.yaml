@@ -1,0 +1,13 @@
+timezone: Asia/Bangkok
+keywords:
+  - 人工智能
+  - AI
+  - 科技
+  - 创业
+  - 商业
+max_articles_per_feed: 30
+feeds:
+  - name: Google News - AI
+    url: https://news.google.com/rss/search?q=AI&hl=zh-CN&gl=CN&ceid=CN:zh-Hans
+  - name: Google News - 科技
+    url: https://news.google.com/rss/search?q=%E7%A7%91%E6%8A%80&hl=zh-CN&gl=CN&ceid=CN:zh-Hans
