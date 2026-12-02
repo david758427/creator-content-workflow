@@ -1,0 +1,57 @@
+# 自媒体内容工作台
+
+一个以 RSS 新闻源 + 博主资料库 + 人设关键词生成流程为核心的本地内容工作流。
+
+## 能力
+
+- 每日抓取 RSS/Atom 新闻源，按关键词过滤、去重并保存为 JSONL。
+- 用 CSV 维护博主库与高表现内容案例，记录可借鉴的结构、钩子和表达手法。
+- 根据新闻、案例和博主性格关键词生成创作简报；要求借鉴结构而非复刻原文。
+- 将每日内容保存在 `data/` 和 `outputs/`，可纳入 Git 版本管理。
+
+## 快速开始
+
+需要 Python 3.11+。
+
+```bash
+python -m venv .venv
+source .venv/bin/activate  # Windows: .venv\\Scripts\\activate
+pip install -r requirements.txt
+cp .env.example .env
+python -m src.cli fetch
+python -m src.cli brief --persona "理性、犀利、真诚"
+```
+
+`brief` 会生成可交给任意大模型的结构化提示词，不会假装已调用未配置的模型 API。不传 `--topic` 时，会自动选择新闻库里最新的一条作为主题。需要自动生成成稿时，设置 `OPENAI_API_KEY` 和 `OPENAI_MODEL`，然后使用 `python -m src.cli generate --persona "理性、犀利、真诚"`。
+
+## 每日运行
+
+- macOS/Linux 可用 cron：每天 08:00 执行 `python -m src.cli daily`。
+- Windows 可用任务计划程序，目标命令同上。
+- RSS 源、主题关键词和输出时区在 `config.yaml` 设置。
+
+## 工作流
+
+1. `fetch` 获取新闻并归档来源、发布时间和抓取时间。
+2. 人工筛选值得追踪的新闻，补充到案例库或选题备注。
+3. 从博主库挑选结构、叙事、标题方法等可迁移技巧。
+4. 输入自己的博主性格关键词和主题；生成器融合声音特征，避免照搬他人句子。
+5. 检查事实、来源、版权和平台格式后发布，并把表现回填到案例库。
+
+## 数据
+
+- `data/news.jsonl`：历史新闻记录（按 URL 去重）。
+- `data/bloggers.csv`：博主画像与可借鉴的内容特征。
+- `data/examples.csv`：优质案例、链接、表现和拆解。
+- `outputs/`：每日简报和草稿。
+
+## GitHub
+
+本地仓库可以直接用 `git init` 初始化。连接 GitHub 后创建空仓库，再运行：
+
+```bash
+git remote add origin git@github.com:OWNER/REPO.git
+git push -u origin main
+```
+
+不要把 `.env`、密钥或私人账号数据提交到仓库。
