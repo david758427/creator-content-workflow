@@ -1,6 +1,6 @@
 # 自媒体内容工作台
 
-一个以 RSS 新闻源 + 博主资料库 + 人设关键词生成流程为核心的本地内容工作流。
+一个为自媒体内容策划准备的多用户本地 Web 应用原型，包含每日新闻、博主库、创作者画像、栏目策划和脚本生成。
 
 ## 能力
 
@@ -9,6 +9,8 @@
 - 根据外貌呈现、性格特点和镜头表现力匹配内容形式，并策划固定、引流、测试三类栏目。
 - 在栏目下沉淀选题，选题确认后生成内容脚本；可结合新闻与案例给出创作简报。
 - 将每日内容保存在 `data/` 和 `outputs/`，可纳入 Git 版本管理。
+- 用户注册后拥有独立空间；创作者画像、喜欢的博主和分析建议按账号隔离保存。
+- 短视频在浏览器端处理，仅把最多 4 帧画面与录音发送给已配置的 AI 服务；原始视频不上传、不保存。
 
 ## 快速开始
 
@@ -19,11 +21,28 @@ python -m venv .venv
 source .venv/bin/activate  # Windows: .venv\\Scripts\\activate
 pip install -r requirements.txt
 cp .env.example .env
+python app.py
+```
+
+打开 `http://127.0.0.1:5000` 注册账号。先保存创作者画像，再录制最多 15 秒短视频并明确勾选 AI 分析授权。摄像头只在本机浏览器页面中录制，服务端只收到抽取的 JPEG 帧和音频转写所需的录音。
+
+配置模型服务后也可使用 CLI：
+
+```bash
 python -m src.cli fetch
 python -m src.cli brief --persona "理性、犀利、真诚" --appearance "利落、亲和" --camera-presence "表达自然，节奏稳"
 ```
 
 `brief` 会生成包含内容形式匹配、固定/引流/测试栏目策划、每栏候选选题和一个拍摄脚本的结构化提示词。不传 `--topic` 时，会自动选择新闻库里最新的一条作为脚本主题。性格关键词必填，外貌呈现、镜头表现力和受众可选；缺少的信息会标记待补充，不会凭空推断。需要自动生成成稿时，设置 `OPENAI_API_KEY` 和 `OPENAI_MODEL`，然后使用 `python -m src.cli generate --persona "理性、犀利、真诚" --camera-presence "表达自然，节奏稳"`。
+
+## 本地账号与视频分析
+
+- 账号密码使用 Werkzeug 的密码哈希保存；会话使用 HTTP-only、SameSite=Lax Cookie 和 CSRF 校验。
+- `data/content_app.sqlite3` 为本地数据库，并被 Git 忽略。数据库中保存账号、用户自己的创作者画像、喜欢的博主和分析文本。
+- 请在 `.env` 设置随机的 `SECRET_KEY`、`OPENAI_API_KEY` 和账户可用的 `OPENAI_MODEL`。默认分析模型为 `gpt-6.2-astra`，转写模型为 `gpt-transcribe`。
+- 分析前需用户主动勾选授权并点击按钮；浏览器本地抽取 4 帧画面，录音仅用于转写与表达建议。视频文件本身不会发给服务器或写入磁盘。
+- 只用本人或获得授权的创作者视频。分析只描述画面可观察的呈现和表达表现，不推断身份、健康等个人属性。API 分析会产生模型调用费用，按 OpenAI API 账户规则计费。
+- 这是本地原型。公开部署前还需 HTTPS、稳定随机密钥、数据库备份与账户管理策略；生产场景建议使用受管理的数据库和邮件验证/密码重置机制。
 
 ## 每日运行
 
@@ -47,6 +66,7 @@ python -m src.cli brief --persona "理性、犀利、真诚" --appearance "利�
 - `data/columns.csv`：固定、引流、测试栏目规划表。
 - `data/topics.csv`：栏目下的选题库。
 - `data/examples.csv`：优质案例、链接、表现和拆解。
+- `data/content_app.sqlite3`：本地多用户数据（由应用自动创建，不提交到 Git）。
 - `outputs/`：每日简报和草稿。
 
 ## GitHub
