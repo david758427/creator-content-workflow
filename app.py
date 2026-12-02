@@ -167,7 +167,7 @@ def register() -> Any:
     try:
         cur = db().execute(
             "INSERT INTO users(username, password_hash) VALUES (?, ?)",
-            (username, generate_password_hash(password)),
+            (username, generate_password_hash(password, method="pbkdf2:sha256:600000")),
         )
         db().commit()
     except sqlite3.IntegrityError:
