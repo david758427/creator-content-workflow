@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>创作者工作室</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</head>
+<body>
+  <main class="shell">
+    {% if not user %}
+      <section class="auth-layout">
+        <div class="intro-card">
+          <p class="eyebrow">CREATOR STUDIO</p>
+          <h1>让每位创作者，<br>找到自己的表达方式。</h1>
+          <p class="intro-copy">建立专属空间，收藏喜欢的博主，根据真实镜头表现规划栏目、选题和脚本。</p>
+          <div class="flow-note"><span>画像</span><i>→</i><span>栏目</span><i>→</i><span>选题</span><i>→</i><span>脚本</span></div>
+        </div>
+        <section class="auth-card">
+          <p class="eyebrow">你的专属空间</p>
+          <h2>{{ '创建账号' if request.args.get('mode') == 'register' else '欢迎回来' }}</h2>
+          {% for category, message in get_flashed_messages(with_categories=true) %}
+            <p class="flash {{ category }}">{{ message }}</p>
+          {% endfor %}
+          {% if request.args.get('mode') == 'register' %}
+            <form action="{{ url_for('register') }}" method="post" class="stack-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <label>用户名<input name="username" minlength="3" maxlength="40" autocomplete="username" required></label>
+              <label>密码<input name="password" type="password" minlength="10" autocomplete="new-password" required></label>
+              <p class="hint">密码至少 10 个字符。每个账号拥有独立的博主与栏目空间。</p>
+              <button class="button primary" type="submit">创建我的空间</button>
+            </form>
+            <p class="switch-auth">已有账号？ <a href="{{ url_for('index') }}">登录</a></p>
+          {% else %}
+            <form action="{{ url_for('login') }}" method="post" class="stack-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <label>用户名<input name="username" autocomplete="username" required></label>
+              <label>密码<input name="password" type="password" autocomplete="current-password" required></label>
+              <button class="button primary" type="submit">登录</button>
+            </form>
+            <p class="switch-auth">还没有账号？ <a href="{{ url_for('index', mode='register') }}">创建账号</a></p>
+          {% endif %}
+        </section>
+      </section>
+    {% else %}
+      <header class="topbar">
+        <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark">C</span><span>创作者工作室</span></a>
+        <div class="account"><span class="avatar">{{ user['username'][0]|upper }}</span><span>{{ user['username'] }}</span>
+          <form action="{{ url_for('logout') }}" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="button quiet" type="submit">退出</button></form>
+        </div>
+      </header>
+      <section class="welcome">
+        <div><p class="eyebrow">YOUR PRIVATE WORKSPACE</p><h1>你好，{{ user['username'] }}。</h1><p>把喜欢的创作者和你自己的表达方向，慢慢整理成可持续的内容计划。</p></div>
+        <div class="welcome-stat"><strong>{{ profiles|length }}</strong><span>位创作者</span></div>
+      </section>
+      {% for category, message in get_flashed_messages(with_categories=true) %}
+        <p class="flash {{ category }}">{{ message }}</p>
+      {% endfor %}
+      <section class="section-grid">
+        <section class="panel creator-panel">
+          <div class="section-heading"><div><p class="eyebrow">CREATOR PROFILE</p><h2>创作者画像</h2></div><span class="counter">{{ profiles|length }} 个</span></div>
+          <p class="section-copy">先描述本人认可的外貌呈现、性格与镜头状态，再录一段短视频，让 AI 根据画面和表达给出内容建议。</p>
+          <form id="profile-form" class="profile-form">
+            <label>创作者名称<input name="name" placeholder="例如：小林" maxlength="100" required></label>
+            <div class="form-row"><label>平台<input name="platform" placeholder="抖音 / 小红书 / 视频号"></label><label>目标受众<input name="audience" placeholder="例如：刚入职场的年轻人"></label></div>
+            <label>外貌与视觉呈现<textarea name="appearance" rows="2" placeholder="本人愿意采用的风格、穿搭或画面气质"></textarea></label>
+            <label>性格特点<textarea name="personality" rows="2" placeholder="例如：慢热、细腻、幽默、观点直接"></textarea></label>
+            <label>镜头表现力<textarea name="camera_presence" rows="2" placeholder="例如：眼神交流自然、语速快、擅长即兴"></textarea></label>
+            <button class="button primary" type="submit">保存创作者画像</button>
+          </form>
+          <div class="record-card">
+            <div class="section-heading compact"><div><p class="eyebrow">OPTIONAL VIDEO REVIEW</p><h3>录一段简单的视频</h3></div><span class="duration">最多 15 秒</span></div>
+            <p class="hint">对镜头自然介绍自己或聊一个熟悉的话题即可。先保存画像，再选择创作者开始录制。</p>
+            <label>选择创作者<select id="analysis-profile"><option value="">先保存一个画像</option>{% for profile in profiles %}<option value="{{ profile['id'] }}">{{ profile['name'] }}</option>{% endfor %}</select></label>
+            <div class="preview-wrap"><video id="camera-preview" autoplay muted playsinline></video><div id="preview-empty" class="preview-empty">摄像头预览会显示在这里</div></div>
+            <div class="record-controls"><button id="start-recording" class="button secondary" type="button">开启摄像头并录制</button><button id="stop-recording" class="button quiet" type="button" disabled>停止</button><button id="analyze-recording" class="button primary" type="button" disabled>分析并给建议</button></div>
+            <label class="consent"><input id="analysis-consent" type="checkbox"><span>我同意将视频抽取的最多 4 帧画面和录音发送给配置的 AI 服务分析。我知道原始视频不会上传或保存。</span></label>
+            <p id="record-status" class="status" role="status"></p>
+          </div>
+          <div id="analysis-result" class="analysis-result" hidden></div>
+          <div id="profile-list" class="profile-list">
+            {% for profile in profiles %}
+              <article class="profile-card" data-profile-id="{{ profile['id'] }}">
+                <div class="card-head"><div><p class="eyebrow">{{ profile['platform'] or '创作者' }}</p><h3>{{ profile['name'] }}</h3></div><button class="icon-button delete-profile" type="button" aria-label="删除 {{ profile['name'] }}">×</button></div>
+                <p class="profile-meta">{{ profile['audience'] or '尚未填写目标受众' }}</p>
+                {% if profile['analysis'] %}<details><summary>查看上次内容建议</summary><pre>{{ profile['analysis'] }}</pre></details>{% endif %}
+              </article>
+            {% else %}
+              <div id="empty-profiles" class="empty-state">你的创作者画像会显示在这里。</div>
+            {% endfor %}
+          </div>
+        </section>
+        <section class="panel favorites-panel">
+          <div class="section-heading"><div><p class="eyebrow">BLOGGER LIBRARY</p><h2>我喜欢的博主</h2></div><span class="counter" id="favorite-count">{{ favorites|length }} 个</span></div>
+          <p class="section-copy">把喜欢的创作者加入自己的库，记录内容领域和可借鉴的表达方式。</p>
+          <form id="favorite-form" class="favorite-form">
+            <label>博主名称<input name="name" placeholder="输入博主名称" maxlength="100" required></label>
+            <div class="form-row"><label>平台<input name="platform" placeholder="平台"></label><label>领域<input name="niche" placeholder="内容领域"></label></div>
+            <label>主页链接<input name="profile_url" type="url" placeholder="https://"></label>
+            <label>喜欢他的什么<textarea name="notes" rows="2" placeholder="例如：叙事清楚、开头抓人、节奏轻快"></textarea></label>
+            <button class="button secondary" type="submit">加入我的博主库</button>
+          </form>
+          <div id="favorite-list" class="favorite-list">
+            {% for favorite in favorites %}
+              <article class="favorite-card" data-favorite-id="{{ favorite['id'] }}">
+                <div class="card-head"><div><p class="eyebrow">{{ favorite['platform'] or '创作者' }}{% if favorite['niche'] %} · {{ favorite['niche'] }}{% endif %}</p><h3>{{ favorite['name'] }}</h3></div><button class="icon-button delete-favorite" type="button" aria-label="从我的博主库移除 {{ favorite['name'] }}">×</button></div>
+                {% if favorite['profile_url'] %}<a class="profile-link" href="{{ favorite['profile_url'] }}" target="_blank" rel="noreferrer">查看主页 ↗</a>{% endif %}
+                {% if favorite['notes'] %}<p class="profile-meta">{{ favorite['notes'] }}</p>{% endif %}
+              </article>
+            {% else %}
+              <div id="empty-favorites" class="empty-state">添加你喜欢的博主，逐渐积累灵感来源。</div>
+            {% endfor %}
+          </div>
+        </section>
+      </section>
+      <p class="privacy-note">每个账号的数据只按登录用户读取和修改。视频在浏览器本地抽帧；只有你勾选授权并点击“分析”后，画面帧和录音才会发送给服务器配置的 AI 服务，原始视频不保存。</p>
+    {% endif %}
+  </main>
+</body>
+</html>
