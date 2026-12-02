@@ -20,10 +20,10 @@ source .venv/bin/activate  # Windows: .venv\\Scripts\\activate
 pip install -r requirements.txt
 cp .env.example .env
 python -m src.cli fetch
-python -m src.cli brief --persona "理性、犀利、真诚"
+python -m src.cli brief --persona "理性、犀利、真诚" --appearance "利落、亲和" --camera-presence "表达自然，节奏稳"
 ```
 
-`brief` 会生成可交给任意大模型的结构化提示词，不会假装已调用未配置的模型 API。不传 `--topic` 时，会自动选择新闻库里最新的一条作为主题。需要自动生成成稿时，设置 `OPENAI_API_KEY` 和 `OPENAI_MODEL`，然后使用 `python -m src.cli generate --persona "理性、犀利、真诚"`。
+`brief` 会生成包含内容形式匹配、固定/引流/测试栏目策划、每栏候选选题和一个拍摄脚本的结构化提示词。不传 `--topic` 时，会自动选择新闻库里最新的一条作为脚本主题。性格关键词必填，外貌呈现、镜头表现力和受众可选；缺少的信息会标记待补充，不会凭空推断。需要自动生成成稿时，设置 `OPENAI_API_KEY` 和 `OPENAI_MODEL`，然后使用 `python -m src.cli generate --persona "理性、犀利、真诚" --camera-presence "表达自然，节奏稳"`。
 
 ## 每日运行
 
@@ -44,6 +44,8 @@ python -m src.cli brief --persona "理性、犀利、真诚"
 
 - `data/news.jsonl`：历史新闻记录（按 URL 去重）。
 - `data/bloggers.csv`：博主画像与可借鉴的内容特征。
+- `data/columns.csv`：固定、引流、测试栏目规划表。
+- `data/topics.csv`：栏目下的选题库。
 - `data/examples.csv`：优质案例、链接、表现和拆解。
 - `outputs/`：每日简报和草稿。
 
