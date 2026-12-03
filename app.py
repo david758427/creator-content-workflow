@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
-from flask import Flask, flash, g, jsonify, redirect, render_template, request, session, url_for
+from flask import Flask, abort, flash, g, jsonify, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
 ROOT = Path(__file__).resolve().parent
@@ -60,7 +60,8 @@ def init_db() -> None:
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             username TEXT NOT NULL UNIQUE COLLATE NOCASE,
             password_hash TEXT NOT NULL,
-            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            is_admin INTEGER NOT NULL DEFAULT 0
         );
         CREATE TABLE IF NOT EXISTS creator_profiles (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -118,6 +119,12 @@ def init_db() -> None:
         CREATE INDEX IF NOT EXISTS idx_creator_topics_user ON creator_topics(user_id);
         """
     )
+    user_columns = {row[1] for row in connection.execute("PRAGMA table_info(users)")}
+    if "is_admin" not in user_columns:
+        connection.execute("ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0")
+    admin_names = [name.strip() for name in os.getenv("ADMIN_USERNAMES", "").split(",") if name.strip()]
+    for name in admin_names:
+        connection.execute("UPDATE users SET is_admin = 1 WHERE username = ? COLLATE NOCASE", (name,))
     connection.commit()
     connection.close()
 
@@ -126,6 +133,13 @@ def csrf_token() -> str:
     if "csrf_token" not in session:
         session["csrf_token"] = secrets.token_urlsafe(32)
     return session["csrf_token"]
+
+
+def current_user_is_admin() -> bool:
+    if "user_id" not in session:
+        return False
+    row = db().execute("SELECT is_admin FROM users WHERE id = ?", (session["user_id"],)).fetchone()
+    return bool(row and row["is_admin"])
 
 
 def require_csrf() -> None:
@@ -164,7 +178,7 @@ def index() -> Any:
     token = csrf_token()
     if "user_id" not in session:
         return render_template("index.html", user=None, csrf_token=token, profiles=[], favorites=[])
-    user = db().execute("SELECT username FROM users WHERE id = ?", (session["user_id"],)).fetchone()
+    user = db().execute("SELECT username, is_admin FROM users WHERE id = ?", (session["user_id"],)).fetchone()
     if not user:
         session.clear()
         return redirect(url_for("index"))
@@ -176,6 +190,60 @@ def index() -> Any:
     ).fetchall()
     return render_template(
         "index.html", user=user, csrf_token=token, profiles=profiles, favorites=favorites
+    )
+
+
+@app.get("/admin")
+@login_required
+def admin_dashboard() -> Any:
+    if not current_user_is_admin():
+        abort(403)
+    users = db().execute(
+        """SELECT u.id, u.username, u.created_at,
+        (SELECT COUNT(*) FROM creator_profiles p WHERE p.user_id = u.id) AS profile_count,
+        (SELECT COUNT(*) FROM favorite_bloggers f WHERE f.user_id = u.id) AS favorite_count,
+        (SELECT COUNT(*) FROM creator_columns c WHERE c.user_id = u.id) AS column_count,
+        (SELECT COUNT(*) FROM creator_topics t WHERE t.user_id = u.id) AS topic_count
+        FROM users u ORDER BY u.created_at DESC, u.id DESC"""
+    ).fetchall()
+    return render_template("admin.html", users=users, csrf_token=csrf_token())
+
+
+@app.get("/api/admin/users/<int:user_id>")
+@login_required
+def admin_user_workspace(user_id: int) -> Any:
+    if not current_user_is_admin():
+        return jsonify(error="仅管理员可以查看用户工作空间。"), 403
+    user = db().execute(
+        "SELECT id, username, created_at FROM users WHERE id = ?", (user_id,)
+    ).fetchone()
+    if not user:
+        return jsonify(error="找不到这个用户。"), 404
+    connection = db()
+    profiles = connection.execute(
+        "SELECT id, name, platform, audience, appearance, personality, camera_presence, analysis, created_at FROM creator_profiles WHERE user_id = ? ORDER BY id DESC",
+        (user_id,),
+    ).fetchall()
+    favorites = connection.execute(
+        "SELECT id, name, platform, profile_url, niche, notes, created_at FROM favorite_bloggers WHERE user_id = ? ORDER BY id DESC",
+        (user_id,),
+    ).fetchall()
+    columns = connection.execute(
+        "SELECT id, profile_id, column_type, name, goal, format, cadence, hypothesis, created_at FROM creator_columns WHERE user_id = ? ORDER BY id DESC",
+        (user_id,),
+    ).fetchall()
+    topics = connection.execute(
+        "SELECT id, profile_id, column_id, title, audience_need, core_angle, hook, status, created_at FROM creator_topics WHERE user_id = ? ORDER BY id DESC",
+        (user_id,),
+    ).fetchall()
+    scripts = connection.execute(
+        "SELECT id, profile_id, topic_id, title, content, created_at FROM content_scripts WHERE user_id = ? ORDER BY id DESC",
+        (user_id,),
+    ).fetchall()
+    return jsonify(
+        user=dict(user), profiles=[dict(row) for row in profiles], favorites=[dict(row) for row in favorites],
+        columns=[dict(row) for row in columns], topics=[dict(row) for row in topics],
+        scripts=[dict(row) for row in scripts],
     )
 
 
