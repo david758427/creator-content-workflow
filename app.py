@@ -84,8 +84,38 @@ def init_db() -> None:
             notes TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
+        CREATE TABLE IF NOT EXISTS creator_columns (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            profile_id INTEGER NOT NULL REFERENCES creator_profiles(id) ON DELETE CASCADE,
+            column_type TEXT NOT NULL CHECK(column_type IN ('fixed', 'growth', 'test')),
+            name TEXT NOT NULL,
+            goal TEXT NOT NULL DEFAULT '', format TEXT NOT NULL DEFAULT '',
+            cadence TEXT NOT NULL DEFAULT '', hypothesis TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS creator_topics (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            profile_id INTEGER NOT NULL REFERENCES creator_profiles(id) ON DELETE CASCADE,
+            column_id INTEGER NOT NULL REFERENCES creator_columns(id) ON DELETE CASCADE,
+            title TEXT NOT NULL, audience_need TEXT NOT NULL DEFAULT '',
+            core_angle TEXT NOT NULL DEFAULT '', hook TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'idea',
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS content_scripts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            profile_id INTEGER NOT NULL REFERENCES creator_profiles(id) ON DELETE CASCADE,
+            topic_id INTEGER NOT NULL REFERENCES creator_topics(id) ON DELETE CASCADE,
+            title TEXT NOT NULL, content TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
         CREATE INDEX IF NOT EXISTS idx_creator_profiles_user ON creator_profiles(user_id);
         CREATE INDEX IF NOT EXISTS idx_favorite_bloggers_user ON favorite_bloggers(user_id);
+        CREATE INDEX IF NOT EXISTS idx_creator_columns_user ON creator_columns(user_id);
+        CREATE INDEX IF NOT EXISTS idx_creator_topics_user ON creator_topics(user_id);
         """
     )
     connection.commit()
@@ -147,6 +177,118 @@ def index() -> Any:
     return render_template(
         "index.html", user=user, csrf_token=token, profiles=profiles, favorites=favorites
     )
+
+
+@app.get("/api/columns")
+@login_required
+def list_columns() -> Any:
+    rows = db().execute(
+        """SELECT c.*, p.name AS profile_name FROM creator_columns c
+        JOIN creator_profiles p ON p.id = c.profile_id
+        WHERE c.user_id = ? ORDER BY c.id DESC""", (session["user_id"],)
+    ).fetchall()
+    return jsonify([dict(row) for row in rows])
+
+
+@app.post("/api/columns")
+@login_required
+def create_column() -> Any:
+    try:
+        require_csrf()
+        payload = request.get_json(force=True)
+        profile_id = int(payload.get("profile_id", 0))
+        profile = db().execute(
+            "SELECT id FROM creator_profiles WHERE id = ? AND user_id = ?",
+            (profile_id, session["user_id"]),
+        ).fetchone()
+        if not profile:
+            raise ValueError("请先选择自己的创作者画像。")
+        column_type = str(payload.get("column_type", ""))
+        if column_type not in {"fixed", "growth", "test"}:
+            raise ValueError("请选择固定、引流或测试栏目。")
+        name = str(payload.get("name", "")).strip()
+        if not name or len(name) > 120:
+            raise ValueError("请填写栏目名称（最多 120 个字符）。")
+        values = [str(payload.get(k, "")).strip()[:1000] for k in ("goal", "format", "cadence", "hypothesis")]
+        cur = db().execute(
+            """INSERT INTO creator_columns
+            (user_id, profile_id, column_type, name, goal, format, cadence, hypothesis)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (session["user_id"], profile_id, column_type, name, *values),
+        )
+        db().commit()
+        return jsonify(id=cur.lastrowid), 201
+    except (ValueError, TypeError) as exc:
+        return jsonify(error=str(exc)), 400
+
+
+@app.delete("/api/columns/<int:column_id>")
+@login_required
+def delete_column(column_id: int) -> Any:
+    try:
+        require_csrf()
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    cur = db().execute("DELETE FROM creator_columns WHERE id = ? AND user_id = ?", (column_id, session["user_id"]))
+    db().commit()
+    if not cur.rowcount:
+        return jsonify(error="找不到这个栏目。"), 404
+    return jsonify(ok=True)
+
+
+@app.get("/api/topics")
+@login_required
+def list_topics() -> Any:
+    rows = db().execute(
+        """SELECT t.*, c.name AS column_name, c.column_type,
+        (SELECT s.content FROM content_scripts s WHERE s.topic_id = t.id ORDER BY s.id DESC LIMIT 1) AS script
+        FROM creator_topics t JOIN creator_columns c ON c.id = t.column_id
+        WHERE t.user_id = ? ORDER BY t.id DESC""", (session["user_id"],)
+    ).fetchall()
+    return jsonify([dict(row) for row in rows])
+
+
+@app.post("/api/topics")
+@login_required
+def create_topic() -> Any:
+    try:
+        require_csrf()
+        payload = request.get_json(force=True)
+        column_id = int(payload.get("column_id", 0))
+        column = db().execute(
+            "SELECT id, profile_id FROM creator_columns WHERE id = ? AND user_id = ?",
+            (column_id, session["user_id"]),
+        ).fetchone()
+        if not column:
+            raise ValueError("请先选择自己创建的栏目。")
+        title = str(payload.get("title", "")).strip()
+        if not title or len(title) > 240:
+            raise ValueError("请填写选题（最多 240 个字符）。")
+        values = [str(payload.get(k, "")).strip()[:2000] for k in ("audience_need", "core_angle", "hook")]
+        cur = db().execute(
+            """INSERT INTO creator_topics
+            (user_id, profile_id, column_id, title, audience_need, core_angle, hook)
+            VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (session["user_id"], column["profile_id"], column_id, title, *values),
+        )
+        db().commit()
+        return jsonify(id=cur.lastrowid), 201
+    except (ValueError, TypeError) as exc:
+        return jsonify(error=str(exc)), 400
+
+
+@app.delete("/api/topics/<int:topic_id>")
+@login_required
+def delete_topic(topic_id: int) -> Any:
+    try:
+        require_csrf()
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    cur = db().execute("DELETE FROM creator_topics WHERE id = ? AND user_id = ?", (topic_id, session["user_id"]))
+    db().commit()
+    if not cur.rowcount:
+        return jsonify(error="找不到这个选题。"), 404
+    return jsonify(ok=True)
 
 
 @app.post("/register")
@@ -301,6 +443,93 @@ def delete_favorite(favorite_id: int) -> Any:
     if not cur.rowcount:
         return jsonify(error="找不到这位博主。"), 404
     return jsonify(ok=True)
+
+
+def build_script_prompt(profile: sqlite3.Row, topic: sqlite3.Row) -> str:
+    return f"""请为中文短视频写一份原创、可拍摄的约45秒脚本。
+博主：{profile['name']}；平台：{profile['platform'] or '中文社交平台'}；受众：{profile['audience'] or '待补充'}；外貌/视觉呈现：{profile['appearance'] or '待补充'}；性格关键词：{profile['personality'] or '待补充'}；镜头表现：{profile['camera_presence'] or '待补充'}。
+栏目：{topic['column_name']}；选题：{topic['title']}；受众需求：{topic['audience_need'] or '待补充'}；核心角度：{topic['core_angle'] or '待补充'}；开场钩子：{topic['hook'] or '请设计一个不夸大的开场'}。
+输出分段时间码、口播、动作/情绪、景别/机位、字幕或B-roll、结尾互动。让性格关键词体现在措辞节奏中，但不模仿具体真人博主。无来源支持的事实或数据用“待核实”标注，不编造案例或数据。"""
+
+
+def template_script(profile: sqlite3.Row, topic: sqlite3.Row) -> str:
+    hook = topic["hook"] or f"你有没有想过：{topic['title']}？"
+    angle = topic["core_angle"] or "先说清问题，再给出一个可执行的观察角度。"
+    need = topic["audience_need"] or "观众为什么会关心这个问题"
+    return f"""# {topic['title']}｜拍摄脚本草稿
+
+博主：{profile['name']}　栏目：{topic['column_name']}　建议时长：约45秒
+表达提示：结合性格关键词「{profile['personality'] or '待补充'}」调整语气；事实和案例需自行补充核实。
+
+### 00:00–00:04｜开场钩子
+**口播：**「{hook}」
+**画面：**正面中近景，开口前停顿半秒；屏幕标题突出选题关键词。
+
+### 00:04–00:14｜代入需求
+**口播：**「如果你也在关心{need}，先别急着下结论。我们把问题拆开看。」
+**画面：**切换侧面或手势，字幕列出观众正在遇到的问题。
+
+### 00:14–00:32｜核心观点
+**口播：**「我的切入点是：{angle}。先看已经确认的信息，再把还不确定的部分单独标出来。」
+**画面：**每讲一个要点切一张关键词卡；事实、数据、案例均先标记“待核实”。
+
+### 00:32–00:42｜给出行动
+**口播：**「你可以先做的一件事是：把问题拆成已知、未知和下一步要查证的内容。」
+**画面：**回到正面中景，语速放慢，出现三项清单。
+
+### 00:42–00:45｜互动收尾
+**口播：**「你最想先弄清哪一部分？留言告诉我。」
+**画面：**自然停留一秒，字幕显示评论问题。
+
+### 发布前补充
+- 事实与数据：待核实并补来源
+- 真实案例：待补充，勿虚构
+- 个性化语气：依据创作者本人表达习惯二次润色
+"""
+
+
+@app.post("/api/topics/<int:topic_id>/script")
+@login_required
+def generate_topic_script(topic_id: int) -> Any:
+    try:
+        require_csrf()
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    topic = db().execute(
+        """SELECT t.*, c.name AS column_name FROM creator_topics t
+        JOIN creator_columns c ON c.id = t.column_id
+        WHERE t.id = ? AND t.user_id = ?""", (topic_id, session["user_id"])
+    ).fetchone()
+    if not topic:
+        return jsonify(error="找不到这个选题。"), 404
+    profile = db().execute(
+        "SELECT * FROM creator_profiles WHERE id = ? AND user_id = ?",
+        (topic["profile_id"], session["user_id"]),
+    ).fetchone()
+    content = template_script(profile, topic)
+    ai_generated = False
+    api_key = os.getenv("OPENAI_API_KEY", "")
+    if api_key:
+        try:
+            result = post_json(
+                "https://api.openai.com/v1/responses",
+                {"model": os.getenv("OPENAI_MODEL", "gpt-4.1-mini"),
+                 "input": build_script_prompt(profile, topic)}, api_key,
+            )
+            generated = "\n".join(
+                block.get("text", "") for item in result.get("output", []) if item.get("type") == "message"
+                for block in item.get("content", []) if block.get("type") == "output_text"
+            ).strip()
+            if generated:
+                content, ai_generated = generated, True
+        except (urllib.error.URLError, TimeoutError, urllib.error.HTTPError):
+            pass
+    cur = db().execute(
+        "INSERT INTO content_scripts(user_id, profile_id, topic_id, title, content) VALUES (?, ?, ?, ?, ?)",
+        (session["user_id"], topic["profile_id"], topic_id, topic["title"], content[:20000]),
+    )
+    db().commit()
+    return jsonify(id=cur.lastrowid, content=content, ai_generated=ai_generated)
 
 
 def post_json(url: str, payload: dict[str, Any], api_key: str) -> dict[str, Any]:
