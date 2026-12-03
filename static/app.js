@@ -248,9 +248,7 @@
     });
 
     const columnForm = document.getElementById('column-form');
-    const topicForm = document.getElementById('topic-form');
     const columnList = document.getElementById('column-list');
-    const topicColumn = document.getElementById('topic-column');
     let columns = [];
     let topics = [];
     const typeLabels = { fixed: '固定栏目', growth: '引流栏目', test: '测试栏目' };
@@ -262,12 +260,10 @@
     const refreshWorkflow = async () => {
       try {
         [columns, topics] = await Promise.all([request('/api/columns', 'GET'), request('/api/topics', 'GET')]);
-        topicColumn.innerHTML = columns.length
-          ? columns.map((c) => `<option value="${c.id}">${escapeHTML(c.profile_name)} · ${escapeHTML(typeLabels[c.column_type] || c.column_type)} · ${escapeHTML(c.name)}</option>`).join('')
-          : '<option value="">先创建栏目</option>';
         document.getElementById('column-count').textContent = `${columns.length} 个栏目`;
         document.getElementById('topic-count').textContent = `${topics.length} 个选题`;
         const openTopicIds = new Set([...columnList.querySelectorAll('.topic-detail[open]')].map((item) => item.dataset.topicId));
+        const openCreateForms = new Set([...columnList.querySelectorAll('.topic-create[open]')].map((item) => item.dataset.columnId));
         columnList.innerHTML = columns.length ? columns.map((c) => {
           const nestedTopics = topics.filter((t) => Number(t.column_id) === Number(c.id));
           const topicMarkup = nestedTopics.length ? nestedTopics.map((t) => `<details class="topic-detail" data-topic-id="${t.id}" ${openTopicIds.has(String(t.id)) ? 'open' : ''}>
@@ -285,7 +281,17 @@
           <div class="card-head"><div><span class="type-pill ${escapeHTML(c.column_type)}">${escapeHTML(typeLabels[c.column_type] || c.column_type)}</span><h4>${escapeHTML(c.name)}</h4></div><button class="icon-button delete-column" type="button" aria-label="删除栏目 ${escapeHTML(c.name)}">×</button></div>
           <p class="profile-meta">${escapeHTML(c.profile_name)}${c.goal ? ` · ${escapeHTML(c.goal)}` : ''}</p>
           <p class="workflow-detail">${escapeHTML([c.format, c.cadence, c.hypothesis].filter(Boolean).join(' · '))}</p>
-          <div class="column-topics"><div class="section-heading compact"><h5>选题</h5><span class="counter">${nestedTopics.length} 个</span></div>${topicMarkup}</div></article>`;
+          <div class="column-topics"><div class="section-heading compact"><h5>选题</h5><span class="counter">${nestedTopics.length} 个</span></div>
+          <details class="topic-create" data-column-id="${c.id}" ${openCreateForms.has(String(c.id)) ? 'open' : ''}><summary>＋ 在此栏目创建选题</summary>
+            <form class="workflow-form inline-topic-form">
+              <input type="hidden" name="column_id" value="${c.id}">
+              <label>选题名称<input name="title" maxlength="240" placeholder="这条内容具体讲什么？" required></label>
+              <label>受众需求<input name="audience_need" placeholder="观众为什么会关心"></label>
+              <label>核心角度<textarea name="core_angle" rows="2" placeholder="你的判断或独特切入点"></textarea></label>
+              <label>开场钩子<input name="hook" placeholder="第一句话怎么让人愿意听下去"></label>
+              <button class="button primary" type="submit">保存选题</button><p class="status topic-status" role="status"></p>
+            </form>
+          </details>${topicMarkup}</div></article>`;
         }).join('') : '<div class="empty-state">保存栏目后会显示在这里。</div>';
       } catch (error) {
         setFormStatus('column-status', error.message, true);
@@ -302,16 +308,20 @@
         await refreshWorkflow();
       } catch (error) { setFormStatus('column-status', error.message, true); }
     });
-    topicForm.addEventListener('submit', async (event) => {
+    columnList.addEventListener('submit', async (event) => {
+      const form = event.target.closest('.inline-topic-form');
+      if (!form) return;
       event.preventDefault();
-      const payload = Object.fromEntries(new FormData(topicForm).entries());
+      const payload = Object.fromEntries(new FormData(form).entries());
       payload.column_id = Number(payload.column_id);
+      const status = form.querySelector('.topic-status');
       try {
         await request('/api/topics', 'POST', payload);
-        topicForm.reset();
-        setFormStatus('topic-status', '选题已保存，可以生成脚本草稿。');
         await refreshWorkflow();
-      } catch (error) { setFormStatus('topic-status', error.message, true); }
+      } catch (error) {
+        status.textContent = error.message;
+        status.classList.add('error-text');
+      }
     });
     document.addEventListener('click', async (event) => {
       const makeScript = event.target.closest('.make-script');
@@ -324,7 +334,7 @@
           makeScript.textContent = '正在生成…';
           const result = await request(`/api/topics/${card.dataset.topicId}/script`, 'POST', {});
           await refreshWorkflow();
-          setFormStatus('topic-status', result.ai_generated ? 'AI 脚本已保存。' : '脚本草稿已保存（当前使用结构化模板；配置 AI 服务后可生成完整成稿）。');
+          columnList.querySelector('.topic-status')?.replaceChildren(document.createTextNode(result.ai_generated ? 'AI 脚本已保存。' : '脚本草稿已保存（当前使用结构化模板；配置 AI 服务后可生成完整成稿）。'));
         } else if (deleteColumn) {
           const card = deleteColumn.closest('[data-column-id]');
           if (!window.confirm('删除栏目也会删除它下面的选题和脚本，确定继续吗？')) return;
@@ -337,7 +347,8 @@
           await refreshWorkflow();
         }
       } catch (error) {
-        setFormStatus('topic-status', error.message, true);
+        columnList.querySelector('.topic-status')?.classList.add('error-text');
+        if (columnList.querySelector('.topic-status')) columnList.querySelector('.topic-status').textContent = error.message;
         if (makeScript) { makeScript.disabled = false; makeScript.textContent = '生成脚本草稿'; }
       }
     });
