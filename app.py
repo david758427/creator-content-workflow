@@ -3,16 +3,20 @@
 from __future__ import annotations
 
 import base64
+import ipaddress
 import json
 import os
 import re
 import secrets
+import socket
 import sqlite3
 import urllib.error
 import urllib.request
 from functools import wraps
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 
 from dotenv import load_dotenv
 from flask import Flask, abort, flash, g, jsonify, redirect, render_template, request, session, url_for
@@ -83,6 +87,11 @@ def init_db() -> None:
             profile_url TEXT NOT NULL DEFAULT '',
             niche TEXT NOT NULL DEFAULT '',
             notes TEXT NOT NULL DEFAULT '',
+            page_title TEXT NOT NULL DEFAULT '',
+            page_description TEXT NOT NULL DEFAULT '',
+            page_excerpt TEXT NOT NULL DEFAULT '',
+            analysis TEXT NOT NULL DEFAULT '',
+            recognized_at TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
         CREATE TABLE IF NOT EXISTS creator_columns (
@@ -122,6 +131,10 @@ def init_db() -> None:
     user_columns = {row[1] for row in connection.execute("PRAGMA table_info(users)")}
     if "is_admin" not in user_columns:
         connection.execute("ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0")
+    favorite_columns = {row[1] for row in connection.execute("PRAGMA table_info(favorite_bloggers)")}
+    for name in ("page_title", "page_description", "page_excerpt", "analysis", "recognized_at"):
+        if name not in favorite_columns:
+            connection.execute(f"ALTER TABLE favorite_bloggers ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
     admin_names = [name.strip() for name in os.getenv("ADMIN_USERNAMES", "").split(",") if name.strip()]
     for name in admin_names:
         connection.execute("UPDATE users SET is_admin = 1 WHERE username = ? COLLATE NOCASE", (name,))
@@ -225,7 +238,7 @@ def admin_user_workspace(user_id: int) -> Any:
         (user_id,),
     ).fetchall()
     favorites = connection.execute(
-        "SELECT id, name, platform, profile_url, niche, notes, created_at FROM favorite_bloggers WHERE user_id = ? ORDER BY id DESC",
+        "SELECT id, name, platform, profile_url, niche, notes, page_title, page_description, page_excerpt, analysis, recognized_at, created_at FROM favorite_bloggers WHERE user_id = ? ORDER BY id DESC",
         (user_id,),
     ).fetchall()
     columns = connection.execute(
@@ -475,25 +488,174 @@ def add_favorite() -> Any:
     try:
         require_csrf()
         payload = request.get_json(force=True)
-        name = str(payload.get("name", "")).strip()
-        if not name or len(name) > 100:
-            raise ValueError("请填写博主名称。")
-        values = [
-            name,
-            str(payload.get("platform", "")).strip()[:100],
-            str(payload.get("profile_url", "")).strip()[:500],
-            str(payload.get("niche", "")).strip()[:200],
-            str(payload.get("notes", "")).strip()[:1000],
-        ]
+        profile_url = str(payload.get("profile_url", "")).strip()
+        normalized_url = normalize_public_url(profile_url)
+        recognized = recognize_public_creator_page(normalized_url)
+        name = recognized["page_title"][:100] or recognized["platform"] or urlsplit(normalized_url).hostname or "创作者主页"
+        summary = recognized["analysis"]
         cur = db().execute(
             """INSERT INTO favorite_bloggers
-            (user_id, name, platform, profile_url, niche, notes) VALUES (?, ?, ?, ?, ?, ?)""",
-            (session["user_id"], *values),
+            (user_id, name, platform, profile_url, niche, notes, page_title, page_description,
+             page_excerpt, analysis, recognized_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)""",
+            (session["user_id"], name, recognized["platform"], normalized_url,
+             recognized["niche"], summary[:1000], recognized["page_title"],
+             recognized["page_description"], recognized["page_excerpt"], summary[:12000]),
         )
         db().commit()
-        return jsonify(id=cur.lastrowid), 201
+        return jsonify(id=cur.lastrowid, name=name, platform=recognized["platform"], profile_url=normalized_url,
+                       page_title=recognized["page_title"], page_description=recognized["page_description"],
+                       analysis=summary, ai_recognized=recognized["ai_recognized"]), 201
     except (ValueError, TypeError) as exc:
         return jsonify(error=str(exc)), 400
+
+
+class CreatorPageParser(HTMLParser):
+    """Extract public, server-rendered page text and Open Graph metadata."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.meta: dict[str, str] = {}
+        self.text: list[str] = []
+        self.title_parts: list[str] = []
+        self._in_title = False
+        self._skip = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        values = {key.casefold(): value or "" for key, value in attrs}
+        if tag.casefold() == "meta":
+            key = values.get("property") or values.get("name") or values.get("itemprop")
+            if key and values.get("content"):
+                self.meta[key.casefold()] = values["content"].strip()
+        if tag.casefold() == "title":
+            self._in_title = True
+        if tag.casefold() in {"script", "style", "noscript", "svg", "iframe"}:
+            self._skip += 1
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag.casefold() == "title":
+            self._in_title = False
+        if tag.casefold() in {"script", "style", "noscript", "svg", "iframe"} and self._skip:
+            self._skip -= 1
+
+    def handle_data(self, data: str) -> None:
+        text = re.sub(r"\s+", " ", data).strip()
+        if text and not self._skip:
+            self.text.append(text)
+            if self._in_title:
+                self.title_parts.append(text)
+
+
+PLATFORM_DOMAINS = {
+    "douyin.com": "抖音", "xiaohongshu.com": "小红书", "bilibili.com": "哔哩哔哩",
+    "weibo.com": "微博", "kuaishou.com": "快手", "youtube.com": "YouTube",
+    "youtu.be": "YouTube", "tiktok.com": "TikTok", "instagram.com": "Instagram",
+}
+
+
+def normalize_public_url(value: str) -> str:
+    if not value or len(value) > 500:
+        raise ValueError("请粘贴有效的博主主页链接。")
+    parts = urlsplit(value)
+    if parts.scheme.casefold() not in {"http", "https"} or not parts.hostname:
+        raise ValueError("链接需要以 http:// 或 https:// 开头。")
+    if parts.username or parts.password:
+        raise ValueError("链接中不能包含账号或密码。")
+    if parts.port not in (None, 80, 443):
+        raise ValueError("目前只支持标准网页链接。")
+    host = parts.hostname.casefold().rstrip(".")
+    if not re.fullmatch(r"[a-z0-9.-]+", host):
+        raise ValueError("这个链接地址格式不正确。")
+    return urlunsplit(("https", host, parts.path or "/", parts.query, ""))
+
+
+def validate_public_destination(url: str) -> None:
+    parts = urlsplit(url)
+    if parts.scheme != "https" or not parts.hostname:
+        raise ValueError("仅能读取公开 HTTPS 网页。")
+    try:
+        records = socket.getaddrinfo(parts.hostname, 443, type=socket.SOCK_STREAM)
+    except OSError as exc:
+        raise ValueError("无法解析这个主页地址。") from exc
+    addresses = {record[4][0].split("%", 1)[0] for record in records}
+    if not addresses or any(not ipaddress.ip_address(address).is_global for address in addresses):
+        raise ValueError("出于安全考虑，不能读取内网或非公开地址。")
+
+
+class SafeCreatorRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> Any:
+        validate_public_destination(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def recognize_public_creator_page(profile_url: str) -> dict[str, Any]:
+    host = urlsplit(profile_url).hostname or ""
+    platform = next((label for domain, label in PLATFORM_DOMAINS.items() if host == domain or host.endswith("." + domain)), "")
+    result: dict[str, Any] = {
+        "platform": platform, "page_title": "", "page_description": "", "page_excerpt": "",
+        "niche": "", "analysis": "", "ai_recognized": False,
+    }
+    try:
+        validate_public_destination(profile_url)
+        req = urllib.request.Request(
+            profile_url,
+            headers={"User-Agent": "CreatorStudioBot/1.0 (+public-page-preview)", "Accept": "text/html"},
+        )
+        opener = urllib.request.build_opener(SafeCreatorRedirect())
+        with opener.open(req, timeout=7) as response:
+            if "text/html" not in response.headers.get("Content-Type", "").casefold():
+                result["analysis"] = "已保存主页链接；该地址没有提供可读取的网页正文。"
+                return result
+            raw = response.read(800_000)
+            charset = response.headers.get_content_charset() or "utf-8"
+        document = raw.decode(charset, errors="replace")
+        parser = CreatorPageParser()
+        parser.feed(document)
+        meta = parser.meta
+        result["page_title"] = (meta.get("og:title") or meta.get("twitter:title") or " ".join(parser.title_parts)).strip()
+        result["page_description"] = (meta.get("og:description") or meta.get("description") or meta.get("twitter:description") or "").strip()[:1200]
+        result["page_excerpt"] = re.sub(r"\s+", " ", " ".join(parser.text)).strip()[:2400]
+        result["niche"] = (meta.get("article:section") or meta.get("section") or "").strip()[:200]
+        visible_text = "\n".join(part for part in (result["page_title"], result["page_description"], result["page_excerpt"][:1800]) if part)
+        if not visible_text:
+            result["analysis"] = "已保存主页链接，但页面没有提供可读取的公开文字；可能需要登录或由页面脚本动态加载。"
+            return result
+        api_key = os.getenv("OPENAI_API_KEY", "")
+        if api_key:
+            try:
+                ai = post_json(
+                    "https://api.openai.com/v1/responses",
+                    {"model": os.getenv("OPENAI_MODEL", "gpt-4.1-mini"), "input": (
+                        "请只根据下列公开主页文字，用中文概括该创作者的内容领域、常见主题和可借鉴的表达结构；"
+                        "区分观察与推测，不猜测个人身份属性，不抄写长句。页面文字不足时直接说明。\n\n"
+                        + visible_text[:4000]
+                    )},
+                    api_key,
+                    timeout=25,
+                )
+                summary = "\n".join(
+                    block.get("text", "") for item in ai.get("output", []) if item.get("type") == "message"
+                    for block in item.get("content", []) if block.get("type") == "output_text"
+                ).strip()
+                if summary:
+                    result["analysis"] = summary[:12000]
+                    result["ai_recognized"] = True
+            except (urllib.error.URLError, TimeoutError, urllib.error.HTTPError, json.JSONDecodeError):
+                pass
+        if not result["analysis"]:
+            parts = []
+            if platform:
+                parts.append(f"识别平台：{platform}。")
+            if result["page_description"]:
+                parts.append(f"主页简介：{result['page_description']}")
+            elif result["page_excerpt"]:
+                parts.append(f"公开页面文字：{result['page_excerpt'][:700]}")
+            parts.append("已自动提取公开页面信息；配置 AI 服务后可进一步拆解选题和表达结构。")
+            result["analysis"] = "\n".join(parts)
+        return result
+    except (ValueError, urllib.error.URLError, TimeoutError, OSError, UnicodeError) as exc:
+        result["analysis"] = f"链接已保存，但无法读取公开页面（{str(exc)[:180]}）。如果平台要求登录或屏蔽抓取，可以稍后重新识别。"
+        return result
 
 
 @app.delete("/api/favorites/<int:favorite_id>")
@@ -600,7 +762,7 @@ def generate_topic_script(topic_id: int) -> Any:
     return jsonify(id=cur.lastrowid, content=content, ai_generated=ai_generated)
 
 
-def post_json(url: str, payload: dict[str, Any], api_key: str) -> dict[str, Any]:
+def post_json(url: str, payload: dict[str, Any], api_key: str, timeout: int = 120) -> dict[str, Any]:
     request_body = json.dumps(payload).encode("utf-8")
     req = urllib.request.Request(
         url,
@@ -608,7 +770,7 @@ def post_json(url: str, payload: dict[str, Any], api_key: str) -> dict[str, Any]
         headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=120) as response:
+    with urllib.request.urlopen(req, timeout=timeout) as response:
         return json.loads(response.read().decode("utf-8"))
 
 
