@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>管理后台 · 创作者工作室</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+  <script src="{{ url_for('static', filename='admin.js') }}" defer></script>
+</head>
+<body>
+  <main class="shell admin-shell">
+    <header class="topbar">
+      <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark">C</span><span>创作者工作室 · 管理后台</span></a>
+      <a class="button quiet" href="{{ url_for('index') }}">返回工作台</a>
+    </header>
+    <section class="welcome admin-welcome">
+      <div><p class="eyebrow">ADMINISTRATION</p><h1>用户空间管理</h1><p>查看注册账号及其在本应用中保存的创作者和内容规划资料。</p></div>
+      <div class="welcome-stat"><strong>{{ users|length }}</strong><span>个账号</span></div>
+    </section>
+    <div class="admin-layout">
+      <aside class="panel admin-user-panel">
+        <div class="section-heading"><div><p class="eyebrow">ACCOUNTS</p><h2>使用者</h2></div><span class="counter">{{ users|length }} 个</span></div>
+        <div class="admin-user-list">
+          {% for item in users %}
+            <button class="admin-user" type="button" data-user-id="{{ item['id'] }}">
+              <span class="avatar">{{ item['username'][0]|upper }}</span>
+              <span class="admin-user-copy"><strong>{{ item['username'] }}</strong><small>画像 {{ item['profile_count'] }} · 栏目 {{ item['column_count'] }} · 选题 {{ item['topic_count'] }}</small></span>
+            </button>
+          {% else %}
+            <div class="empty-state">还没有注册用户。</div>
+          {% endfor %}
+        </div>
+      </aside>
+      <section id="admin-detail" class="panel admin-detail-panel" aria-live="polite">
+        <div class="admin-empty"><span class="admin-empty-icon">◎</span><h2>选择一位使用者</h2><p>查看该账号的创作者画像、收藏博主、栏目、选题和脚本。</p></div>
+      </section>
+    </div>
+    <p class="privacy-note">管理员可以查看各账号在本应用中保存的工作空间内容。密码及密码哈希不会显示在此后台。</p>
+  </main>
+</body>
+</html>
