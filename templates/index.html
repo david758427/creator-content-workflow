@@ -118,7 +118,7 @@
       <section class="panel workflow-panel">
         <div class="section-heading"><div><p class="eyebrow">CONTENT WORKFLOW</p><h2>栏目、选题与脚本</h2></div><span class="counter">画像 → 栏目 → 选题 → 脚本</span></div>
         <p class="section-copy">每个栏目归属于一位创作者。栏目下建立选题；点开选题即可查看拍摄文案与脚本。</p>
-        <div class="workflow-grid">
+        <div class="workflow-grid column-create-area">
           <div>
             <h3 class="workflow-subtitle">创建栏目</h3>
             <form id="column-form" class="workflow-form">
@@ -130,17 +130,7 @@
               <button class="button secondary" type="submit">保存栏目</button><p id="column-status" class="status" role="status"></p>
             </form>
           </div>
-          <div>
-            <h3 class="workflow-subtitle">加入选题</h3>
-            <form id="topic-form" class="workflow-form">
-              <label>所属栏目<select name="column_id" id="topic-column" required><option value="">先创建栏目</option></select></label>
-              <label>选题名称<input name="title" maxlength="240" placeholder="这条内容具体讲什么？" required></label>
-              <label>受众需求<input name="audience_need" placeholder="观众为什么会关心"></label>
-              <label>核心角度<textarea name="core_angle" rows="2" placeholder="你的判断或独特切入点"></textarea></label>
-              <label>开场钩子<input name="hook" placeholder="第一句话怎么让人愿意听下去"></label>
-              <button class="button primary" type="submit">保存选题</button><p id="topic-status" class="status" role="status"></p>
-            </form>
-          </div>
+          <p class="hint column-create-hint">先建立固定、引流、测试三个栏目，再分别在栏目卡片内添加选题。</p>
         </div>
         <div class="workflow-lists columns-unit-list">
           <section><div class="section-heading compact"><h3>栏目及其选题</h3><div class="count-group"><span id="column-count" class="counter">0 个栏目</span><span id="topic-count" class="counter">0 个选题</span></div></div><div id="column-list" class="workflow-items"><div class="empty-state">保存栏目后会显示在这里。</div></div></section>
