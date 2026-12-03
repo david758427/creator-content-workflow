@@ -47,7 +47,7 @@
     {% else %}
       <header class="topbar">
         <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark">C</span><span>创作者工作室</span></a>
-        <div class="account"><span class="avatar">{{ user['username'][0]|upper }}</span><span>{{ user['username'] }}</span>
+        <div class="account"><span class="avatar">{{ user['username'][0]|upper }}</span><span>{{ user['username'] }}</span>{% if user['is_admin'] %}<a class="admin-link" href="{{ url_for('admin_dashboard') }}">管理后台</a>{% endif %}
           <form action="{{ url_for('logout') }}" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="button quiet" type="submit">退出</button></form>
         </div>
       </header>
@@ -147,7 +147,7 @@
           <section><div class="section-heading compact"><h3>选题与脚本</h3><span id="topic-count" class="counter">0 个</span></div><div id="topic-list" class="workflow-items"><div class="empty-state">保存选题后可以生成脚本草稿。</div></div></section>
         </div>
       </section>
-      <p class="privacy-note">每个账号的数据只按登录用户读取和修改。视频在浏览器本地抽帧；只有你勾选授权并点击“分析”后，画面帧和录音才会发送给服务器配置的 AI 服务，原始视频不保存。</p>
+      <p class="privacy-note">普通账号只能访问自己的工作空间；具有管理员权限的运营者可在管理后台查看各账号资料。视频在浏览器本地抽帧；只有你勾选授权并点击“分析”后，画面帧和录音才会发送给配置的 AI 服务。</p>
     {% endif %}
   </main>
 </body>
