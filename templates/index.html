@@ -58,7 +58,7 @@
       {% for category, message in get_flashed_messages(with_categories=true) %}
         <p class="flash {{ category }}">{{ message }}</p>
       {% endfor %}
-      <section class="section-grid">
+      <section class="workspace-units">
         <section class="panel creator-panel">
           <div class="section-heading"><div><p class="eyebrow">CREATOR PROFILE</p><h2>创作者画像</h2></div><span class="counter">{{ profiles|length }} 个</span></div>
           <p class="section-copy">先描述本人认可的外貌呈现、性格与镜头状态，再录一段短视频，让 AI 根据画面和表达给出内容建议。</p>
@@ -94,20 +94,20 @@
         </section>
         <section class="panel favorites-panel">
           <div class="section-heading"><div><p class="eyebrow">BLOGGER LIBRARY</p><h2>我喜欢的博主</h2></div><span class="counter" id="favorite-count">{{ favorites|length }} 个</span></div>
-          <p class="section-copy">把喜欢的创作者加入自己的库，记录内容领域和可借鉴的表达方式。</p>
+          <p class="section-copy">粘贴博主主页链接即可。系统会自动识别平台，并提取公开主页的标题、简介和可见内容；如果配置了 AI 服务，还会整理内容领域与表达特点。</p>
           <form id="favorite-form" class="favorite-form">
-            <label>博主名称<input name="name" placeholder="输入博主名称" maxlength="100" required></label>
-            <div class="form-row"><label>平台<input name="platform" placeholder="平台"></label><label>领域<input name="niche" placeholder="内容领域"></label></div>
-            <label>主页链接<input name="profile_url" type="url" placeholder="https://"></label>
-            <label>喜欢他的什么<textarea name="notes" rows="2" placeholder="例如：叙事清楚、开头抓人、节奏轻快"></textarea></label>
-            <button class="button secondary" type="submit">加入我的博主库</button>
+            <label>博主主页链接<input name="profile_url" type="url" placeholder="粘贴抖音、小红书、B站等主页链接" required></label>
+            <p class="hint">只读取链接对应的公开页面。部分平台需要登录或会限制抓取，遇到限制时仍会保存链接并说明原因。</p>
+            <button class="button secondary" type="submit">识别并加入博主库</button>
+            <p id="favorite-status" class="status" role="status"></p>
           </form>
           <div id="favorite-list" class="favorite-list">
             {% for favorite in favorites %}
               <article class="favorite-card" data-favorite-id="{{ favorite['id'] }}">
                 <div class="card-head"><div><p class="eyebrow">{{ favorite['platform'] or '创作者' }}{% if favorite['niche'] %} · {{ favorite['niche'] }}{% endif %}</p><h3>{{ favorite['name'] }}</h3></div><button class="icon-button delete-favorite" type="button" aria-label="从我的博主库移除 {{ favorite['name'] }}">×</button></div>
                 {% if favorite['profile_url'] %}<a class="profile-link" href="{{ favorite['profile_url'] }}" target="_blank" rel="noreferrer">查看主页 ↗</a>{% endif %}
-                {% if favorite['notes'] %}<p class="profile-meta">{{ favorite['notes'] }}</p>{% endif %}
+                {% if favorite['page_description'] %}<p class="profile-meta">{{ favorite['page_description'] }}</p>{% endif %}
+                {% if favorite['analysis'] %}<details class="recognition-details"><summary>查看自动识别结果</summary><pre>{{ favorite['analysis'] }}</pre></details>{% elif favorite['notes'] %}<p class="profile-meta">{{ favorite['notes'] }}</p>{% endif %}
               </article>
             {% else %}
               <div id="empty-favorites" class="empty-state">添加你喜欢的博主，逐渐积累灵感来源。</div>
@@ -117,7 +117,7 @@
       </section>
       <section class="panel workflow-panel">
         <div class="section-heading"><div><p class="eyebrow">CONTENT WORKFLOW</p><h2>栏目、选题与脚本</h2></div><span class="counter">画像 → 栏目 → 选题 → 脚本</span></div>
-        <p class="section-copy">为每位创作者建立固定、引流和测试栏目，把想法沉淀成选题，再生成可拍摄的脚本草稿。</p>
+        <p class="section-copy">每个栏目归属于一位创作者。栏目下建立选题；点开选题即可查看拍摄文案与脚本。</p>
         <div class="workflow-grid">
           <div>
             <h3 class="workflow-subtitle">创建栏目</h3>
@@ -142,9 +142,8 @@
             </form>
           </div>
         </div>
-        <div class="workflow-lists">
-          <section><div class="section-heading compact"><h3>我的栏目</h3><span id="column-count" class="counter">0 个</span></div><div id="column-list" class="workflow-items"><div class="empty-state">保存栏目后会显示在这里。</div></div></section>
-          <section><div class="section-heading compact"><h3>选题与脚本</h3><span id="topic-count" class="counter">0 个</span></div><div id="topic-list" class="workflow-items"><div class="empty-state">保存选题后可以生成脚本草稿。</div></div></section>
+        <div class="workflow-lists columns-unit-list">
+          <section><div class="section-heading compact"><h3>栏目及其选题</h3><div class="count-group"><span id="column-count" class="counter">0 个栏目</span><span id="topic-count" class="counter">0 个选题</span></div></div><div id="column-list" class="workflow-items"><div class="empty-state">保存栏目后会显示在这里。</div></div></section>
         </div>
       </section>
       <p class="privacy-note">普通账号只能访问自己的工作空间；具有管理员权限的运营者可在管理后台查看各账号资料。视频在浏览器本地抽帧；只有你勾选授权并点击“分析”后，画面帧和录音才会发送给配置的 AI 服务。</p>
