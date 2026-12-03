@@ -53,6 +53,12 @@
         option.textContent = payload.name;
         profileSelect.append(option);
         profileSelect.value = String(created.id);
+        document.querySelectorAll('select[name="profile_id"]').forEach((select) => {
+          const profileOption = document.createElement('option');
+          profileOption.value = created.id;
+          profileOption.textContent = payload.name;
+          select.append(profileOption);
+        });
         const empty = document.getElementById('empty-profiles');
         if (empty) empty.remove();
         const card = document.createElement('article');
@@ -228,5 +234,90 @@
         analyzeButton.disabled = !consent.checked;
       }
     });
+
+    const columnForm = document.getElementById('column-form');
+    const topicForm = document.getElementById('topic-form');
+    const columnList = document.getElementById('column-list');
+    const topicList = document.getElementById('topic-list');
+    const topicColumn = document.getElementById('topic-column');
+    let columns = [];
+    let topics = [];
+    const typeLabels = { fixed: '固定栏目', growth: '引流栏目', test: '测试栏目' };
+    const setFormStatus = (id, message, isError = false) => {
+      const el = document.getElementById(id);
+      el.textContent = message;
+      el.classList.toggle('error-text', isError);
+    };
+    const refreshWorkflow = async () => {
+      try {
+        [columns, topics] = await Promise.all([request('/api/columns', 'GET'), request('/api/topics', 'GET')]);
+        topicColumn.innerHTML = columns.length
+          ? columns.map((c) => `<option value="${c.id}">${escapeHTML(c.profile_name)} · ${escapeHTML(typeLabels[c.column_type] || c.column_type)} · ${escapeHTML(c.name)}</option>`).join('')
+          : '<option value="">先创建栏目</option>';
+        document.getElementById('column-count').textContent = `${columns.length} 个`;
+        document.getElementById('topic-count').textContent = `${topics.length} 个`;
+        columnList.innerHTML = columns.length ? columns.map((c) => `<article class="workflow-item" data-column-id="${c.id}">
+          <div class="card-head"><div><span class="type-pill ${escapeHTML(c.column_type)}">${escapeHTML(typeLabels[c.column_type] || c.column_type)}</span><h4>${escapeHTML(c.name)}</h4></div><button class="icon-button delete-column" type="button" aria-label="删除栏目 ${escapeHTML(c.name)}">×</button></div>
+          <p class="profile-meta">${escapeHTML(c.profile_name)}${c.goal ? ` · ${escapeHTML(c.goal)}` : ''}</p>
+          <p class="workflow-detail">${escapeHTML([c.format, c.cadence, c.hypothesis].filter(Boolean).join(' · '))}</p></article>`).join('') : '<div class="empty-state">保存栏目后会显示在这里。</div>';
+        topicList.innerHTML = topics.length ? topics.map((t) => `<article class="workflow-item" data-topic-id="${t.id}">
+          <div class="card-head"><div><span class="type-pill ${escapeHTML(t.column_type)}">${escapeHTML(t.column_name)}</span><h4>${escapeHTML(t.title)}</h4></div><button class="icon-button delete-topic" type="button" aria-label="删除选题 ${escapeHTML(t.title)}">×</button></div>
+          ${t.audience_need ? `<p class="profile-meta">受众需求：${escapeHTML(t.audience_need)}</p>` : ''}${t.core_angle ? `<p class="workflow-detail">切入角度：${escapeHTML(t.core_angle)}</p>` : ''}
+          <button class="button secondary make-script" type="button">生成脚本草稿</button>${t.script ? `<details class="script-details"><summary>查看最近脚本</summary><pre>${escapeHTML(t.script)}</pre></details>` : ''}</article>`).join('') : '<div class="empty-state">保存选题后可以生成脚本草稿。</div>';
+      } catch (error) {
+        setFormStatus('column-status', error.message, true);
+      }
+    };
+    columnForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const payload = Object.fromEntries(new FormData(columnForm).entries());
+      payload.profile_id = Number(payload.profile_id);
+      try {
+        await request('/api/columns', 'POST', payload);
+        columnForm.reset();
+        setFormStatus('column-status', '栏目已保存。');
+        await refreshWorkflow();
+      } catch (error) { setFormStatus('column-status', error.message, true); }
+    });
+    topicForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const payload = Object.fromEntries(new FormData(topicForm).entries());
+      payload.column_id = Number(payload.column_id);
+      try {
+        await request('/api/topics', 'POST', payload);
+        topicForm.reset();
+        setFormStatus('topic-status', '选题已保存，可以生成脚本草稿。');
+        await refreshWorkflow();
+      } catch (error) { setFormStatus('topic-status', error.message, true); }
+    });
+    document.addEventListener('click', async (event) => {
+      const makeScript = event.target.closest('.make-script');
+      const deleteColumn = event.target.closest('.delete-column');
+      const deleteTopic = event.target.closest('.delete-topic');
+      try {
+        if (makeScript) {
+          const card = makeScript.closest('[data-topic-id]');
+          makeScript.disabled = true;
+          makeScript.textContent = '正在生成…';
+          const result = await request(`/api/topics/${card.dataset.topicId}/script`, 'POST', {});
+          await refreshWorkflow();
+          setFormStatus('topic-status', result.ai_generated ? 'AI 脚本已保存。' : '脚本草稿已保存（当前使用结构化模板；配置 AI 服务后可生成完整成稿）。');
+        } else if (deleteColumn) {
+          const card = deleteColumn.closest('[data-column-id]');
+          if (!window.confirm('删除栏目也会删除它下面的选题和脚本，确定继续吗？')) return;
+          await request(`/api/columns/${card.dataset.columnId}`, 'DELETE');
+          await refreshWorkflow();
+        } else if (deleteTopic) {
+          const card = deleteTopic.closest('[data-topic-id]');
+          if (!window.confirm('删除这个选题及其脚本？')) return;
+          await request(`/api/topics/${card.dataset.topicId}`, 'DELETE');
+          await refreshWorkflow();
+        }
+      } catch (error) {
+        setFormStatus('topic-status', error.message, true);
+        if (makeScript) { makeScript.disabled = false; makeScript.textContent = '生成脚本草稿'; }
+      }
+    });
+    refreshWorkflow();
   }
 })();
