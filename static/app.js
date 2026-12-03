@@ -75,23 +75,35 @@
 
     document.getElementById('favorite-form').addEventListener('submit', async (event) => {
       event.preventDefault();
-      const form = new FormData(event.currentTarget);
+      const formElement = event.currentTarget;
+      const form = new FormData(formElement);
       const payload = Object.fromEntries(form.entries());
+      const submit = formElement.querySelector('button[type="submit"]');
+      const favoriteStatus = document.getElementById('favorite-status');
+      submit.disabled = true;
+      submit.textContent = '正在读取公开主页…';
+      favoriteStatus.textContent = '';
+      favoriteStatus.classList.remove('error-text');
       try {
         const created = await request('/api/favorites', 'POST', payload);
         document.getElementById('empty-favorites')?.remove();
         const card = document.createElement('article');
         card.className = 'favorite-card';
         card.dataset.favoriteId = created.id;
-        const safeUrl = /^https:\/\//i.test(payload.profile_url || '') ? payload.profile_url : '';
+        const safeUrl = /^https:\/\//i.test(created.profile_url || '') ? created.profile_url : '';
         const link = safeUrl ? `<a class="profile-link" href="${escapeHTML(safeUrl)}" target="_blank" rel="noreferrer">查看主页 ↗</a>` : '';
-        card.innerHTML = `<div class="card-head"><div><p class="eyebrow">${escapeHTML(payload.platform || '创作者')}${payload.niche ? ` · ${escapeHTML(payload.niche)}` : ''}</p><h3>${escapeHTML(payload.name)}</h3></div><button class="icon-button delete-favorite" type="button" aria-label="从我的博主库移除 ${escapeHTML(payload.name)}">×</button></div>${link}${payload.notes ? `<p class="profile-meta">${escapeHTML(payload.notes)}</p>` : ''}`;
+        card.innerHTML = `<div class="card-head"><div><p class="eyebrow">${escapeHTML(created.platform || '创作者')}</p><h3>${escapeHTML(created.page_title || created.name)}</h3></div><button class="icon-button delete-favorite" type="button" aria-label="从我的博主库移除 ${escapeHTML(created.name)}">×</button></div>${link}${created.page_description ? `<p class="profile-meta">${escapeHTML(created.page_description)}</p>` : ''}${created.analysis ? `<details class="recognition-details" open><summary>自动识别结果</summary><pre>${escapeHTML(created.analysis)}</pre></details>` : ''}`;
         favoriteList.prepend(card);
-        event.currentTarget.reset();
+        formElement.reset();
         const count = document.getElementById('favorite-count');
         count.textContent = `${favoriteList.querySelectorAll('.favorite-card').length} 个`;
+        favoriteStatus.textContent = created.ai_recognized ? '主页已读取，AI 内容识别完成。' : '主页链接已加入；下方已显示自动提取结果或抓取限制。';
       } catch (error) {
-        window.alert(error.message);
+        favoriteStatus.textContent = error.message;
+        favoriteStatus.classList.add('error-text');
+      } finally {
+        submit.disabled = false;
+        submit.textContent = '识别并加入博主库';
       }
     });
 
@@ -238,7 +250,6 @@
     const columnForm = document.getElementById('column-form');
     const topicForm = document.getElementById('topic-form');
     const columnList = document.getElementById('column-list');
-    const topicList = document.getElementById('topic-list');
     const topicColumn = document.getElementById('topic-column');
     let columns = [];
     let topics = [];
@@ -254,16 +265,28 @@
         topicColumn.innerHTML = columns.length
           ? columns.map((c) => `<option value="${c.id}">${escapeHTML(c.profile_name)} · ${escapeHTML(typeLabels[c.column_type] || c.column_type)} · ${escapeHTML(c.name)}</option>`).join('')
           : '<option value="">先创建栏目</option>';
-        document.getElementById('column-count').textContent = `${columns.length} 个`;
-        document.getElementById('topic-count').textContent = `${topics.length} 个`;
-        columnList.innerHTML = columns.length ? columns.map((c) => `<article class="workflow-item" data-column-id="${c.id}">
+        document.getElementById('column-count').textContent = `${columns.length} 个栏目`;
+        document.getElementById('topic-count').textContent = `${topics.length} 个选题`;
+        const openTopicIds = new Set([...columnList.querySelectorAll('.topic-detail[open]')].map((item) => item.dataset.topicId));
+        columnList.innerHTML = columns.length ? columns.map((c) => {
+          const nestedTopics = topics.filter((t) => Number(t.column_id) === Number(c.id));
+          const topicMarkup = nestedTopics.length ? nestedTopics.map((t) => `<details class="topic-detail" data-topic-id="${t.id}" ${openTopicIds.has(String(t.id)) ? 'open' : ''}>
+            <summary>${escapeHTML(t.title)}<span class="topic-open-label">点开展开</span></summary>
+            <div class="topic-content">
+              ${t.audience_need ? `<p class="profile-meta"><b>受众需求</b>${escapeHTML(t.audience_need)}</p>` : ''}
+              ${t.core_angle ? `<p class="workflow-detail"><b>核心角度</b>${escapeHTML(t.core_angle)}</p>` : ''}
+              ${t.hook ? `<p class="workflow-detail"><b>开场钩子</b>${escapeHTML(t.hook)}</p>` : ''}
+              <button class="button secondary make-script" type="button">${t.script ? '重新生成拍摄文案与脚本' : '生成拍摄文案与脚本'}</button>
+              ${t.script ? `<details class="script-details" open><summary>拍摄文案与脚本</summary><pre>${escapeHTML(t.script)}</pre></details>` : '<p class="hint script-hint">生成后，脚本会显示在这里。</p>'}
+              <button class="icon-button delete-topic" type="button" aria-label="删除选题 ${escapeHTML(t.title)}">删除选题</button>
+            </div>
+          </details>`).join('') : '<div class="empty-state compact-empty">这个栏目还没有选题。</div>';
+          return `<article class="workflow-item column-card" data-column-id="${c.id}">
           <div class="card-head"><div><span class="type-pill ${escapeHTML(c.column_type)}">${escapeHTML(typeLabels[c.column_type] || c.column_type)}</span><h4>${escapeHTML(c.name)}</h4></div><button class="icon-button delete-column" type="button" aria-label="删除栏目 ${escapeHTML(c.name)}">×</button></div>
           <p class="profile-meta">${escapeHTML(c.profile_name)}${c.goal ? ` · ${escapeHTML(c.goal)}` : ''}</p>
-          <p class="workflow-detail">${escapeHTML([c.format, c.cadence, c.hypothesis].filter(Boolean).join(' · '))}</p></article>`).join('') : '<div class="empty-state">保存栏目后会显示在这里。</div>';
-        topicList.innerHTML = topics.length ? topics.map((t) => `<article class="workflow-item" data-topic-id="${t.id}">
-          <div class="card-head"><div><span class="type-pill ${escapeHTML(t.column_type)}">${escapeHTML(t.column_name)}</span><h4>${escapeHTML(t.title)}</h4></div><button class="icon-button delete-topic" type="button" aria-label="删除选题 ${escapeHTML(t.title)}">×</button></div>
-          ${t.audience_need ? `<p class="profile-meta">受众需求：${escapeHTML(t.audience_need)}</p>` : ''}${t.core_angle ? `<p class="workflow-detail">切入角度：${escapeHTML(t.core_angle)}</p>` : ''}
-          <button class="button secondary make-script" type="button">生成脚本草稿</button>${t.script ? `<details class="script-details"><summary>查看最近脚本</summary><pre>${escapeHTML(t.script)}</pre></details>` : ''}</article>`).join('') : '<div class="empty-state">保存选题后可以生成脚本草稿。</div>';
+          <p class="workflow-detail">${escapeHTML([c.format, c.cadence, c.hypothesis].filter(Boolean).join(' · '))}</p>
+          <div class="column-topics"><div class="section-heading compact"><h5>选题</h5><span class="counter">${nestedTopics.length} 个</span></div>${topicMarkup}</div></article>`;
+        }).join('') : '<div class="empty-state">保存栏目后会显示在这里。</div>';
       } catch (error) {
         setFormStatus('column-status', error.message, true);
       }
