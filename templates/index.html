@@ -115,6 +115,38 @@
           </div>
         </section>
       </section>
+      <section class="panel workflow-panel">
+        <div class="section-heading"><div><p class="eyebrow">CONTENT WORKFLOW</p><h2>栏目、选题与脚本</h2></div><span class="counter">画像 → 栏目 → 选题 → 脚本</span></div>
+        <p class="section-copy">为每位创作者建立固定、引流和测试栏目，把想法沉淀成选题，再生成可拍摄的脚本草稿。</p>
+        <div class="workflow-grid">
+          <div>
+            <h3 class="workflow-subtitle">创建栏目</h3>
+            <form id="column-form" class="workflow-form">
+              <label>归属创作者<select name="profile_id" required><option value="">选择画像</option>{% for profile in profiles %}<option value="{{ profile['id'] }}">{{ profile['name'] }}</option>{% endfor %}</select></label>
+              <div class="form-row"><label>栏目类型<select name="column_type" required><option value="fixed">固定栏目</option><option value="growth">引流栏目</option><option value="test">测试栏目</option></select></label><label>栏目名称<input name="name" maxlength="120" placeholder="例如：每周拆一个热点" required></label></div>
+              <label>栏目目标<input name="goal" placeholder="希望为受众解决什么问题"></label>
+              <div class="form-row"><label>内容形式<input name="format" placeholder="口播 / 访谈 / vlog"></label><label>更新节奏<input name="cadence" placeholder="例如：每周二"></label></div>
+              <label>测试假设（测试栏目填写）<textarea name="hypothesis" rows="2" placeholder="例如：案例开场比结论开场更能留住观众"></textarea></label>
+              <button class="button secondary" type="submit">保存栏目</button><p id="column-status" class="status" role="status"></p>
+            </form>
+          </div>
+          <div>
+            <h3 class="workflow-subtitle">加入选题</h3>
+            <form id="topic-form" class="workflow-form">
+              <label>所属栏目<select name="column_id" id="topic-column" required><option value="">先创建栏目</option></select></label>
+              <label>选题名称<input name="title" maxlength="240" placeholder="这条内容具体讲什么？" required></label>
+              <label>受众需求<input name="audience_need" placeholder="观众为什么会关心"></label>
+              <label>核心角度<textarea name="core_angle" rows="2" placeholder="你的判断或独特切入点"></textarea></label>
+              <label>开场钩子<input name="hook" placeholder="第一句话怎么让人愿意听下去"></label>
+              <button class="button primary" type="submit">保存选题</button><p id="topic-status" class="status" role="status"></p>
+            </form>
+          </div>
+        </div>
+        <div class="workflow-lists">
+          <section><div class="section-heading compact"><h3>我的栏目</h3><span id="column-count" class="counter">0 个</span></div><div id="column-list" class="workflow-items"><div class="empty-state">保存栏目后会显示在这里。</div></div></section>
+          <section><div class="section-heading compact"><h3>选题与脚本</h3><span id="topic-count" class="counter">0 个</span></div><div id="topic-list" class="workflow-items"><div class="empty-state">保存选题后可以生成脚本草稿。</div></div></section>
+        </div>
+      </section>
       <p class="privacy-note">每个账号的数据只按登录用户读取和修改。视频在浏览器本地抽帧；只有你勾选授权并点击“分析”后，画面帧和录音才会发送给服务器配置的 AI 服务，原始视频不保存。</p>
     {% endif %}
   </main>
