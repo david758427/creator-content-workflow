@@ -16,7 +16,6 @@
 
   const profileForm = document.getElementById('profile-form');
   if (profileForm) {
-    const profileList = document.getElementById('profile-list');
     const profileSelect = document.getElementById('analysis-profile');
     const favoriteList = document.getElementById('favorite-list');
     const status = document.getElementById('record-status');
@@ -48,26 +47,9 @@
       const payload = Object.fromEntries(form.entries());
       try {
         const created = await request('/api/profiles', 'POST', payload);
-        const option = document.createElement('option');
-        option.value = created.id;
-        option.textContent = payload.name;
-        profileSelect.append(option);
         profileSelect.value = String(created.id);
-        document.querySelectorAll('select[name="profile_id"]').forEach((select) => {
-          const profileOption = document.createElement('option');
-          profileOption.value = created.id;
-          profileOption.textContent = payload.name;
-          select.append(profileOption);
-        });
-        const empty = document.getElementById('empty-profiles');
-        if (empty) empty.remove();
-        const card = document.createElement('article');
-        card.className = 'profile-card';
-        card.dataset.profileId = created.id;
-        card.innerHTML = `<div class="card-head"><div><p class="eyebrow">${escapeHTML(payload.platform || '创作者')}</p><h3>${escapeHTML(payload.name)}</h3></div><button class="icon-button delete-profile" type="button" aria-label="删除 ${escapeHTML(payload.name)}">×</button></div><p class="profile-meta">${escapeHTML(payload.audience || '尚未填写目标受众')}</p>`;
-        profileList.prepend(card);
-        profileForm.reset();
-        setStatus('画像已保存。现在可以录制短视频做分析。');
+        setStatus(created.updated ? '画像已更新。' : '画像已建立。');
+        window.location.reload();
       } catch (error) {
         setStatus(error.message, true);
       }
@@ -108,20 +90,7 @@
     });
 
     document.addEventListener('click', async (event) => {
-      const profileButton = event.target.closest('.delete-profile');
       const favoriteButton = event.target.closest('.delete-favorite');
-      if (profileButton) {
-        const card = profileButton.closest('[data-profile-id]');
-        if (!window.confirm('删除这位创作者及其分析记录？')) return;
-        try {
-          await request(`/api/profiles/${card.dataset.profileId}`, 'DELETE');
-          card.remove();
-          profileSelect.querySelector(`option[value="${card.dataset.profileId}"]`)?.remove();
-          if (!profileSelect.value) profileSelect.value = profileSelect.options[0]?.value || '';
-          if (!profileList.querySelector('.profile-card')) profileList.innerHTML = '<div id="empty-profiles" class="empty-state">你的创作者画像会显示在这里。</div>';
-          setStatus('创作者画像已删除。');
-        } catch (error) { setStatus(error.message, true); }
-      }
       if (favoriteButton) {
         const card = favoriteButton.closest('[data-favorite-id]');
         try {
@@ -249,9 +218,64 @@
 
     const columnForm = document.getElementById('column-form');
     const columnList = document.getElementById('column-list');
+    const columnRecommendations = document.getElementById('column-recommendations');
+    const topicRecommendations = document.getElementById('topic-recommendations');
+    const recommendColumnsButton = document.getElementById('recommend-columns');
+    const recommendTopicsButton = document.getElementById('recommend-topics');
+    const publishingPlanForm = document.getElementById('publishing-plan-form');
+    const publishingPlanFields = Object.fromEntries(['growth_stage', 'posts_per_week', 'fixed_ratio', 'growth_ratio', 'test_ratio'].map((key) => [key, publishingPlanForm.elements[key]]));
+    const publishingPlanStatus = document.getElementById('publishing-plan-status');
+    let publishingPlan = null;
     let columns = [];
     let topics = [];
+    let suggestedColumns = [];
+    let suggestedTopics = [];
     const typeLabels = { fixed: '固定栏目', growth: '引流栏目', test: '测试栏目' };
+    const stageDefaults = {
+      exploration: { posts_per_week: 4, fixed_ratio: 40, growth_ratio: 40, test_ratio: 20 },
+      growth: { posts_per_week: 5, fixed_ratio: 30, growth_ratio: 50, test_ratio: 20 },
+      stable: { posts_per_week: 4, fixed_ratio: 50, growth_ratio: 30, test_ratio: 20 },
+      mature: { posts_per_week: 3, fixed_ratio: 45, growth_ratio: 35, test_ratio: 20 },
+    };
+    const updatePlanTotal = () => {
+      const total = ['fixed_ratio', 'growth_ratio', 'test_ratio'].reduce((sum, key) => sum + (Number(publishingPlanFields[key].value) || 0), 0);
+      const label = document.getElementById('publishing-plan-total');
+      label.textContent = `比例合计 ${total}%`;
+      label.classList.toggle('error-text', total !== 100);
+    };
+    const loadPublishingPlan = async () => {
+      try {
+        const plan = await request('/api/publishing-plan', 'GET');
+        if (plan.configured) {
+          publishingPlan = plan;
+          for (const [key, field] of Object.entries(publishingPlanFields)) field.value = plan[key];
+          publishingPlanStatus.textContent = '发布计划已保存。选题建议会优先按你的每周发布量和栏目比例分配。';
+        }
+        updatePlanTotal();
+      } catch (error) { publishingPlanStatus.textContent = error.message; publishingPlanStatus.classList.add('error-text'); }
+    };
+    publishingPlanFields.growth_stage.addEventListener('change', () => {
+      const defaults = stageDefaults[publishingPlanFields.growth_stage.value];
+      for (const [key, value] of Object.entries(defaults)) publishingPlanFields[key].value = value;
+      publishingPlanStatus.textContent = '已载入该成长阶段的建议值，可按自己的产能调整后保存。';
+      publishingPlanStatus.classList.remove('error-text');
+      updatePlanTotal();
+    });
+    ['fixed_ratio', 'growth_ratio', 'test_ratio'].forEach((key) => publishingPlanFields[key].addEventListener('input', updatePlanTotal));
+    publishingPlanForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const payload = Object.fromEntries(new FormData(publishingPlanForm).entries());
+      for (const key of ['posts_per_week', 'fixed_ratio', 'growth_ratio', 'test_ratio']) payload[key] = Number(payload[key]);
+      publishingPlanStatus.classList.remove('error-text');
+      try {
+        publishingPlan = await request('/api/publishing-plan', 'POST', payload);
+        publishingPlanStatus.textContent = '发布计划已保存。下一步按栏目比例规划本周选题。';
+        await refreshWorkflow();
+      } catch (error) {
+        publishingPlanStatus.textContent = error.message;
+        publishingPlanStatus.classList.add('error-text');
+      }
+    });
     const setFormStatus = (id, message, isError = false) => {
       const el = document.getElementById(id);
       el.textContent = message;
@@ -259,9 +283,10 @@
     };
     const refreshWorkflow = async () => {
       try {
-        [columns, topics] = await Promise.all([request('/api/columns', 'GET'), request('/api/topics', 'GET')]);
+        [columns, topics, publishingPlan] = await Promise.all([request('/api/columns', 'GET'), request('/api/topics', 'GET'), request('/api/publishing-plan', 'GET')]);
         document.getElementById('column-count').textContent = `${columns.length} 个栏目`;
         document.getElementById('topic-count').textContent = `${topics.length} 个选题`;
+        recommendTopicsButton.disabled = !columns.length || !publishingPlan.configured;
         const openTopicIds = new Set([...columnList.querySelectorAll('.topic-detail[open]')].map((item) => item.dataset.topicId));
         const openCreateForms = new Set([...columnList.querySelectorAll('.topic-create[open]')].map((item) => item.dataset.columnId));
         columnList.innerHTML = columns.length ? columns.map((c) => {
@@ -300,13 +325,42 @@
     columnForm.addEventListener('submit', async (event) => {
       event.preventDefault();
       const payload = Object.fromEntries(new FormData(columnForm).entries());
-      payload.profile_id = Number(payload.profile_id);
       try {
         await request('/api/columns', 'POST', payload);
         columnForm.reset();
         setFormStatus('column-status', '栏目已保存。');
         await refreshWorkflow();
       } catch (error) { setFormStatus('column-status', error.message, true); }
+    });
+    loadPublishingPlan();
+    recommendColumnsButton.addEventListener('click', async () => {
+      const status = document.getElementById('recommendation-status');
+      recommendColumnsButton.disabled = true;
+      status.textContent = '正在结合画像和博主库整理栏目建议…';
+      try {
+        const data = await request('/api/recommendations/columns', 'POST', {});
+        suggestedColumns = data.columns;
+        columnRecommendations.innerHTML = suggestedColumns.map((item, index) => `<article class="recommendation-card">
+          <span class="type-pill ${escapeHTML(item.column_type)}">${escapeHTML(typeLabels[item.column_type] || item.column_type)}</span><h4>${escapeHTML(item.name)}</h4>
+          <p><b>栏目目标</b>${escapeHTML(item.goal)}</p><p><b>内容形式</b>${escapeHTML(item.format)}</p>
+          <p><b>更新节奏</b>${escapeHTML(item.cadence)}</p>${item.hypothesis ? `<p><b>测试假设</b>${escapeHTML(item.hypothesis)}</p>` : ''}<p>${escapeHTML(item.reason)}</p>
+          <button class="button secondary choose-column-recommendation" data-index="${index}" type="button">选择并加入栏目</button></article>`).join('');
+        status.textContent = data.ai_recommended ? '根据你的画像与博主库生成了专属建议。' : '这是基于现有画像的基础建议；配置 AI 后可获得更细的个性化策划。';
+      } catch (error) { status.textContent = error.message; status.classList.add('error-text'); }
+      finally { recommendColumnsButton.disabled = false; }
+    });
+    recommendTopicsButton.addEventListener('click', async () => {
+      const status = document.getElementById('topic-recommendation-status');
+      status.textContent = '正在按已选栏目规划选题…';
+      try {
+        const data = await request('/api/recommendations/topics', 'POST', {column_ids: columns.map((item) => item.id)});
+        suggestedTopics = data.topics;
+        topicRecommendations.innerHTML = suggestedTopics.map((item, index) => {
+          const column = columns.find((entry) => Number(entry.id) === Number(item.column_id));
+          return `<article class="recommendation-card topic-suggestion"><span class="counter">${escapeHTML(column?.name || '栏目')}</span><h4>${escapeHTML(item.title)}</h4><p><b>受众需求</b>${escapeHTML(item.audience_need)}</p><p><b>核心角度</b>${escapeHTML(item.core_angle)}</p><p><b>开场钩子</b>${escapeHTML(item.hook)}</p><button class="button secondary choose-topic-recommendation" data-index="${index}" type="button">加入这个选题</button></article>`;
+        }).join('');
+        status.textContent = data.ai_recommended ? '选题建议已按本周发布量和栏目比例生成。' : '已按本周发布量和栏目比例生成基础选题建议，可继续编辑后使用。';
+      } catch (error) { status.textContent = error.message; status.classList.add('error-text'); }
     });
     columnList.addEventListener('submit', async (event) => {
       const form = event.target.closest('.inline-topic-form');
@@ -325,10 +379,24 @@
     });
     document.addEventListener('click', async (event) => {
       const makeScript = event.target.closest('.make-script');
+      const chooseColumn = event.target.closest('.choose-column-recommendation');
+      const chooseTopic = event.target.closest('.choose-topic-recommendation');
       const deleteColumn = event.target.closest('.delete-column');
       const deleteTopic = event.target.closest('.delete-topic');
       try {
-        if (makeScript) {
+        if (chooseColumn) {
+          const item = suggestedColumns[Number(chooseColumn.dataset.index)];
+          await request('/api/columns', 'POST', item);
+          chooseColumn.disabled = true;
+          chooseColumn.textContent = '已加入栏目';
+          await refreshWorkflow();
+        } else if (chooseTopic) {
+          const item = suggestedTopics[Number(chooseTopic.dataset.index)];
+          await request('/api/topics', 'POST', item);
+          chooseTopic.disabled = true;
+          chooseTopic.textContent = '已加入选题';
+          await refreshWorkflow();
+        } else if (makeScript) {
           const card = makeScript.closest('[data-topic-id]');
           makeScript.disabled = true;
           makeScript.textContent = '正在生成…';

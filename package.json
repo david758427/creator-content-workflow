@@ -1,0 +1,16 @@
+{
+  "name": "creator-studio-beagle-auth",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build:beagle-auth": "esbuild auth/beagle-auth.js --bundle --format=iife --outfile=static/beagle-auth.bundle.js"
+  },
+  "dependencies": {
+    "@decentnetwork/beagle-connect": "^0.2.0",
+    "@decentnetwork/peer": "^0.1.189"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}

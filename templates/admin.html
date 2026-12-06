@@ -24,8 +24,9 @@
         <div class="admin-user-list">
           {% for item in users %}
             <button class="admin-user" type="button" data-user-id="{{ item['id'] }}">
-              <span class="avatar">{{ item['username'][0]|upper }}</span>
-              <span class="admin-user-copy"><strong>{{ item['username'] }}</strong><small>画像 {{ item['profile_count'] }} · 栏目 {{ item['column_count'] }} · 选题 {{ item['topic_count'] }}</small></span>
+              {% set item_name = item['beagle_name'] or ('Beagle ' ~ item['beagle_userid'][:8] if item['beagle_userid'] else item['username']) %}
+              <span class="avatar">{{ item_name[0]|upper }}</span>
+              <span class="admin-user-copy"><strong>{{ item_name }}</strong><small>{{ 'Beagle 已连接 · ' if item['beagle_userid'] else '旧版账号 · ' }}画像 {{ item['profile_count'] }} · 栏目 {{ item['column_count'] }} · 选题 {{ item['topic_count'] }}</small></span>
             </button>
           {% else %}
             <div class="empty-state">还没有注册用户。</div>
