@@ -14,6 +14,97 @@
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
   }[c]));
 
+  const aiSettingsForm = document.getElementById('ai-settings-form');
+  const aiSettingsStatus = document.getElementById('ai-settings-status');
+  const aiSettingsDelete = document.getElementById('ai-settings-delete');
+  const aiChatForm = document.getElementById('ai-chat-form');
+  const aiChatInput = document.getElementById('ai-chat-input');
+  const aiChatMessages = document.getElementById('ai-chat-messages');
+  let aiConfigured = false;
+  const aiConversation = [];
+
+  if (aiSettingsForm) {
+    const keyField = aiSettingsForm.elements.api_key;
+    const modelField = aiSettingsForm.elements.model;
+    request('/api/ai/settings', 'GET', null).then((settings) => {
+      aiConfigured = settings.configured;
+      modelField.value = settings.model || 'gpt-4.1-mini';
+      aiSettingsDelete.hidden = !aiConfigured;
+      aiSettingsStatus.textContent = aiConfigured
+        ? `已连接个人 AI（${settings.model}）。保存新 Key 可替换；留空会保留现有 Key。`
+        : '尚未连接个人 AI。请填写自己的 OpenAI API Key。';
+    }).catch((error) => { aiSettingsStatus.textContent = error.message; });
+
+    aiSettingsForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const submit = aiSettingsForm.querySelector('[type="submit"]');
+      submit.disabled = true;
+      aiSettingsStatus.textContent = '正在安全保存…';
+      try {
+        const settings = await request('/api/ai/settings', 'POST', {
+          api_key: keyField.value,
+          model: modelField.value.trim(),
+        });
+        aiConfigured = settings.configured;
+        keyField.value = '';
+        aiSettingsDelete.hidden = !aiConfigured;
+        aiSettingsStatus.textContent = `已连接个人 AI（${settings.model}）。AI 对话和内容生产将使用你的账号。`;
+      } catch (error) {
+        aiSettingsStatus.textContent = error.message;
+        aiSettingsStatus.classList.add('error-text');
+      } finally {
+        submit.disabled = false;
+      }
+    });
+
+    aiSettingsDelete.addEventListener('click', async () => {
+      aiSettingsDelete.disabled = true;
+      try {
+        await request('/api/ai/settings', 'DELETE', {});
+        aiConfigured = false;
+        aiSettingsDelete.hidden = true;
+        aiSettingsStatus.textContent = '已移除个人 AI Key；之后的 AI 功能需要重新配置。';
+      } catch (error) {
+        aiSettingsStatus.textContent = error.message;
+      } finally {
+        aiSettingsDelete.disabled = false;
+      }
+    });
+  }
+
+  if (aiChatForm) {
+    const appendChatMessage = (role, content, error = false) => {
+      const message = document.createElement('p');
+      message.className = `ai-chat-message ${role}${error ? ' error-text' : ''}`;
+      message.textContent = content;
+      aiChatMessages.append(message);
+      aiChatMessages.scrollTop = aiChatMessages.scrollHeight;
+    };
+    aiChatForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const content = aiChatInput.value.trim();
+      if (!content) return;
+      aiChatInput.value = '';
+      aiChatMessages.querySelector('.hint')?.remove();
+      aiConversation.push({ role: 'user', content });
+      appendChatMessage('user', content);
+      const sendButton = aiChatForm.querySelector('button');
+      sendButton.disabled = true;
+      try {
+        const result = await request('/api/ai/chat', 'POST', { messages: aiConversation.slice(-20) });
+        aiConversation.push({ role: 'assistant', content: result.reply });
+        appendChatMessage('assistant', result.reply);
+      } catch (error) {
+        aiConversation.pop();
+        appendChatMessage('assistant', error.message, true);
+        aiChatInput.value = content;
+      } finally {
+        sendButton.disabled = false;
+        aiChatInput.focus();
+      }
+    });
+  }
+
   const profileForm = document.getElementById('profile-form');
   if (profileForm) {
     const profileSelect = document.getElementById('analysis-profile');
@@ -402,7 +493,7 @@
           makeScript.textContent = '正在生成…';
           const result = await request(`/api/topics/${card.dataset.topicId}/script`, 'POST', {});
           await refreshWorkflow();
-          columnList.querySelector('.topic-status')?.replaceChildren(document.createTextNode(result.ai_generated ? 'AI 脚本已保存。' : '脚本草稿已保存（当前使用结构化模板；配置 AI 服务后可生成完整成稿）。'));
+          columnList.querySelector('.topic-status')?.replaceChildren(document.createTextNode(result.ai_generated ? '已用你的 AI 生成并保存脚本。' : '脚本草稿已保存（连接个人 AI 后可生成完整成稿）。'));
         } else if (deleteColumn) {
           const card = deleteColumn.closest('[data-column-id]');
           if (!window.confirm('删除栏目也会删除它下面的选题和脚本，确定继续吗？')) return;

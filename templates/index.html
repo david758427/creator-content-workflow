@@ -29,28 +29,17 @@
             <button id="beagle-auth-button" class="button primary beagle-signin-button" type="button">用 Beagle 注册 / 登录</button>
             <p id="beagle-auth-status" class="status" role="status">新身份首次验证后会自动建立专属工作空间。本站不会接收你的 Beagle 密钥或密码。</p>
           </div>
-          <details class="legacy-login">
-            <summary>已有旧版账号？</summary>
-            <form action="{{ url_for('login') }}" method="post" class="stack-form">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-              <label>用户名<input name="username" autocomplete="username" required></label>
-              <label>密码<input name="password" type="password" autocomplete="current-password" required></label>
-              <p class="hint">旧账号登录后，可在页面顶部绑定 Beagle 身份并保留已有工作区。</p>
-              <button class="button secondary" type="submit">登录旧账号</button>
-            </form>
-          </details>
         </section>
       </section>
     {% else %}
       <header class="topbar">
         <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark">C</span><span>创作者工作室</span></a>
-        {% set account_name = user['beagle_name'] or ('Beagle ' ~ user['beagle_userid'][:8] if user['beagle_userid'] else user['username']) %}
+        {% set account_name = user['beagle_name'] or ('Beagle ' ~ user['beagle_userid'][:8]) %}
         <div class="account"><span class="avatar">{{ account_name[0]|upper }}</span><span>{{ account_name }}</span>{% if user['is_admin'] %}<a class="admin-link" href="{{ url_for('admin_dashboard') }}">管理后台</a>{% endif %}
-          {% if user['beagle_userid'] %}<span class="identity-badge">Beagle 已连接</span>{% else %}<button id="beagle-auth-button" class="button secondary bind-beagle-button" type="button">绑定 Beagle</button>{% endif %}
+          <span class="identity-badge">Beagle 已连接</span>
           <form action="{{ url_for('logout') }}" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="button quiet" type="submit">退出</button></form>
         </div>
       </header>
-      {% if not user['beagle_userid'] %}<p id="beagle-auth-status" class="status beagle-link-status" role="status">当前工作区尚未绑定 Beagle。绑定后即可用此身份再次进入。</p>{% endif %}
       <section class="welcome">
         <div><p class="eyebrow">YOUR PRIVATE WORKSPACE</p><h1>你好，{{ account_name }}。</h1><p>把喜欢的创作者和你自己的表达方向，慢慢整理成可持续的内容计划。</p></div>
         <div class="welcome-stat"><strong>{{ 1 if profiles else 0 }}</strong><span>我的创作者</span></div>
@@ -58,6 +47,25 @@
       {% for category, message in get_flashed_messages(with_categories=true) %}
         <p class="flash {{ category }}">{{ message }}</p>
       {% endfor %}
+      <section class="panel personal-ai-panel">
+        <div class="section-heading"><div><p class="eyebrow">YOUR OWN AI</p><h2>我的 AI 对话与创作</h2></div><span class="identity-badge">个人 API Key</span></div>
+        <p class="section-copy">连接你自己的 OpenAI API 账号。栏目建议、选题、脚本、博主识别和对话都会用你保存的 Key 与模型；视频转写也使用你的 Key。平台不会用管理员的 AI Key 代替你。</p>
+        <div class="personal-ai-grid">
+          <form id="ai-settings-form" class="workflow-form ai-settings-form">
+            <label>OpenAI API Key<input name="api_key" type="password" autocomplete="new-password" placeholder="sk-…（保存后不会再次显示）"></label>
+            <label>模型名称<input name="model" value="gpt-4.1-mini" maxlength="100" placeholder="例如 gpt-4.1-mini" required></label>
+            <div class="plan-actions"><button class="button secondary" type="submit">保存我的 AI 设置</button><button id="ai-settings-delete" class="button quiet" type="button" hidden>移除已保存的 Key</button></div>
+            <p id="ai-settings-status" class="status" role="status">尚未连接个人 AI。</p>
+            <p class="hint">Key 会按账号加密保存在本应用数据库中，仅供你自己的 AI 请求使用。请使用 OpenAI API Key；ChatGPT 订阅不包含 API 额度，调用费用由你的 OpenAI API 账号承担。</p>
+          </form>
+          <section class="ai-chat" aria-labelledby="ai-chat-title">
+            <h3 id="ai-chat-title" class="workflow-subtitle">和你的 AI 讨论内容</h3>
+            <p class="hint ai-chat-privacy">对话内容仅在当前页面暂存并发送给你的 OpenAI API；刷新页面后清空，不保存在本站。</p>
+            <div id="ai-chat-messages" class="ai-chat-messages" role="log" aria-live="polite"><p class="hint">可以讨论定位、栏目、选题或脚本。AI 会参考你自己的创作者画像和工作流。</p></div>
+            <form id="ai-chat-form" class="ai-chat-form"><label class="sr-only" for="ai-chat-input">输入你想讨论的问题</label><textarea id="ai-chat-input" rows="3" maxlength="4000" placeholder="例如：根据我的性格，帮我把这个选题改成更自然的开场……" required></textarea><button class="button primary" type="submit">发送给我的 AI</button></form>
+          </section>
+        </div>
+      </section>
       <section class="workspace-units">
         <section class="panel creator-panel">
           <div class="section-heading"><div><p class="eyebrow">CREATOR PROFILE</p><h2>我的创作者画像</h2></div><span class="counter">账号专属</span></div>
@@ -77,7 +85,7 @@
             <input id="analysis-profile" type="hidden" value="{{ profile['id'] if profile else '' }}">
             <div class="preview-wrap"><video id="camera-preview" autoplay muted playsinline></video><div id="preview-empty" class="preview-empty">摄像头预览会显示在这里</div></div>
             <div class="record-controls"><button id="start-recording" class="button secondary" type="button">开启摄像头并录制</button><button id="stop-recording" class="button quiet" type="button" disabled>停止</button><button id="analyze-recording" class="button primary" type="button" disabled>分析并给建议</button></div>
-            <label class="consent"><input id="analysis-consent" type="checkbox"><span>我同意将视频抽取的最多 4 帧画面和录音发送给配置的 AI 服务分析。我知道原始视频不会上传或保存。</span></label>
+            <label class="consent"><input id="analysis-consent" type="checkbox"><span>我同意将视频抽取的最多 4 帧画面和录音发送给我连接的个人 AI 分析。我知道原始视频不会上传或保存。</span></label>
             <p id="record-status" class="status" role="status"></p>
           </div>
           <div id="analysis-result" class="analysis-result" hidden></div>
@@ -95,7 +103,7 @@
         </section>
         <section class="panel favorites-panel">
           <div class="section-heading"><div><p class="eyebrow">BLOGGER LIBRARY</p><h2>我喜欢的博主</h2></div><span class="counter" id="favorite-count">{{ favorites|length }} 个</span></div>
-          <p class="section-copy">粘贴博主主页链接即可。系统会自动识别平台，并提取公开主页的标题、简介和可见内容；如果配置了 AI 服务，还会整理内容领域与表达特点。</p>
+          <p class="section-copy">粘贴博主主页链接即可。系统会自动识别平台，并提取公开主页的标题、简介和可见内容；如果连接了个人 AI，还会整理内容领域与表达特点。</p>
           <form id="favorite-form" class="favorite-form">
             <label>博主主页链接<input name="profile_url" type="url" placeholder="粘贴抖音、小红书、B站等主页链接" required></label>
             <p class="hint">只读取链接对应的公开页面。部分平台需要登录或会限制抓取，遇到限制时仍会保存链接并说明原因。</p>
@@ -153,7 +161,7 @@
             <div id="column-list" class="workflow-items"><div class="empty-state">保存栏目后会显示在这里。</div></div></section>
         </div>
       </section>
-      <p class="privacy-note">普通账号只能访问自己的工作空间；具有管理员权限的运营者可在管理后台查看各账号资料。视频在浏览器本地抽帧；只有你勾选授权并点击“分析”后，画面帧和录音才会发送给配置的 AI 服务。</p>
+      <p class="privacy-note">普通账号只能访问自己的工作空间；具有管理员权限的运营者可在管理后台查看各账号资料。视频在浏览器本地抽帧；只有你勾选授权并点击“分析”后，画面帧和录音才会发送给你连接的个人 AI。</p>
     {% endif %}
   </main>
 </body>
