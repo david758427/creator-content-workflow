@@ -23,6 +23,8 @@
       });
       const section = (title, count, content) => `<section class="admin-data-section"><div class="section-heading compact"><h3>${title}</h3><span class="counter">${count} 项</span></div>${content || '<div class="empty-state">暂无资料。</div>'}</section>`;
       const profiles = data.profiles.map((p) => `<article class="admin-record"><div class="card-head"><div><span class="type-pill">${escapeHTML(p.platform || '未填写平台')}</span><h4>${escapeHTML(p.name)}</h4></div></div>
+        ${[['IP 定位', p.identity_positioning], ['显性表达', p.public_persona], ['价值观与专业实力', p.values_and_strengths], ['职业经历与故事', p.career_stories], ['对标打法', p.reference_strategy]]
+          .filter(([, value]) => value).map(([label, value]) => `<p class="admin-field"><b>${label}</b>${escapeHTML(value)}</p>`).join('')}
         <p class="admin-field"><b>目标受众</b>${escapeHTML(p.audience || '未填写')}</p><p class="admin-field"><b>外貌与视觉呈现</b>${escapeHTML(p.appearance || '未填写')}</p><p class="admin-field"><b>性格特点</b>${escapeHTML(p.personality || '未填写')}</p><p class="admin-field"><b>镜头表现力</b>${escapeHTML(p.camera_presence || '未填写')}</p>
         ${p.analysis ? `<details><summary>查看画像分析建议</summary><pre>${escapeHTML(p.analysis)}</pre></details>` : ''}</article>`).join('');
       const favorites = data.favorites.map((f) => {

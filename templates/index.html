@@ -67,10 +67,13 @@
           </section>
         </div>
       </section>
+      <nav class="planning-nav" aria-label="创作流程">
+        <a href="#creator-ip">个人特质与 IP</a><a href="#creator-references">对标账号</a><a href="#creator-content">栏目与选题</a>
+      </nav>
       <section class="workspace-units">
-        <section class="panel creator-panel">
+        <section class="panel creator-panel" id="creator-ip">
           <div class="section-heading"><div><p class="eyebrow">CREATOR PROFILE</p><h2>我的创作者画像</h2></div><span class="counter">账号专属</span></div>
-          <p class="section-copy">先描述本人认可的外貌呈现、性格与镜头状态，再录一段短视频，让 AI 根据画面和表达给出内容建议。</p>
+          <p class="section-copy">从个人特质到 IP 定位。先整理你真实的能力和经历，再决定观众第一眼看到什么、看久了记住什么。</p>
           <form id="profile-form" class="profile-form">
             {% set profile = profiles[0] if profiles else none %}
             <label>创作者名称<input name="name" value="{{ profile['name'] if profile else '' }}" placeholder="例如：小林" maxlength="100" required></label>
@@ -78,6 +81,17 @@
             <label>外貌与视觉呈现<textarea name="appearance" rows="2" placeholder="本人愿意采用的风格、穿搭或画面气质">{{ profile['appearance'] if profile else '' }}</textarea></label>
             <label>性格特点<textarea name="personality" rows="2" placeholder="例如：慢热、细腻、幽默、观点直接">{{ profile['personality'] if profile else '' }}</textarea></label>
             <label>镜头表现力<textarea name="camera_presence" rows="2" placeholder="例如：眼神交流自然、语速快、擅长即兴">{{ profile['camera_presence'] if profile else '' }}</textarea></label>
+            <fieldset class="persona-branch">
+              <legend>IP 定位与表达</legend>
+              <label>一句话 IP 定位<input name="identity_positioning" maxlength="2000" value="{{ profile['identity_positioning'] if profile else '' }}" placeholder="我是谁，服务谁，凭什么让人记住"></label>
+              <label>显性表达<textarea name="public_persona" maxlength="2000" rows="2" placeholder="对外身份标签、常见场景、说话方式和视觉记忆点">{{ profile['public_persona'] if profile else '' }}</textarea></label>
+            </fieldset>
+            <fieldset class="persona-branch">
+              <legend>人设内核与真实经历</legend>
+              <label>价值观与专业实力<textarea name="values_and_strengths" maxlength="2000" rows="2" placeholder="你坚持什么，有哪些技能或经验能支撑你的观点">{{ profile['values_and_strengths'] if profile else '' }}</textarea></label>
+              <label>职业经历与故事素材<textarea name="career_stories" maxlength="2000" rows="2" placeholder="挑能公开分享的转折、代表事件和日常场景">{{ profile['career_stories'] if profile else '' }}</textarea></label>
+              <label>对标账号的可借鉴打法<textarea name="reference_strategy" maxlength="2000" rows="2" placeholder="从博主库挑出可借鉴的视觉、表达结构或情绪价值，写下你会怎么改成自己的">{{ profile['reference_strategy'] if profile else '' }}</textarea></label>
+            </fieldset>
             <button class="button primary" type="submit">{{ '保存我的画像' if profile else '建立我的画像' }}</button>
           </form>
           <div class="record-card">
@@ -94,7 +108,7 @@
             {% for profile in profiles %}
               <article class="profile-card" data-profile-id="{{ profile['id'] }}">
                 <div class="card-head"><div><p class="eyebrow">{{ profile['platform'] or '个人创作者' }}</p><h3>{{ profile['name'] }}</h3></div></div>
-                <p class="profile-meta">{{ profile['audience'] or '尚未填写目标受众' }}</p>
+                <p class="profile-meta">{{ profile['identity_positioning'] or profile['audience'] or '尚未填写 IP 定位' }}</p>
                 {% if profile['analysis'] %}<details><summary>查看上次内容建议</summary><pre>{{ profile['analysis'] }}</pre></details>{% endif %}
               </article>
             {% else %}
@@ -102,7 +116,7 @@
             {% endfor %}
           </div>
         </section>
-        <section class="panel favorites-panel">
+        <section class="panel favorites-panel" id="creator-references">
           <div class="section-heading"><div><p class="eyebrow">BLOGGER LIBRARY</p><h2>我喜欢的博主</h2></div><span class="counter" id="favorite-count">{{ favorites|length }} 个</span></div>
           <p class="section-copy">粘贴博主主页链接即可。系统会自动识别平台，并提取公开主页的标题、简介和可见内容；如果连接了个人 AI，还会整理内容领域与表达特点。</p>
           <form id="favorite-form" class="favorite-form">
@@ -125,9 +139,14 @@
           </div>
         </section>
       </section>
-      <section class="panel workflow-panel">
+      <section class="panel workflow-panel" id="creator-content">
         <div class="section-heading"><div><p class="eyebrow">CONTENT WORKFLOW</p><h2>栏目、选题与脚本</h2></div><span class="counter">画像 → 栏目 → 选题 → 脚本</span></div>
         <p class="section-copy">先完善你的画像和博主库，我会据此推荐固定、引流、测试栏目。你选择并保存栏目后，再为已选栏目规划选题；打开选题即可生成拍摄脚本。</p>
+        <div class="column-purpose">
+          <div><strong>固定栏目</strong><p>用可持续更新的内容建立 IP 记忆点。</p></div>
+          <div><strong>引流栏目</strong><p>让新受众快速看懂，并引导他们继续看固定栏目。</p></div>
+          <div><strong>测试栏目</strong><p>设定周期与指标，根据结果决定保留、调整或转为固定栏目。</p></div>
+        </div>
         <section class="publishing-plan-card" aria-labelledby="publishing-plan-title">
           <div><p class="eyebrow">PUBLISHING RHYTHM</p><h3 id="publishing-plan-title" class="workflow-subtitle">发布周期与栏目比例</h3>
             <p class="hint">成长阶段决定内容配比建议：探索期多做测试，增长期加大引流，稳定和成熟期增加固定栏目沉淀信任。你可以按实际精力调整。</p></div>
@@ -149,7 +168,7 @@
               <div class="form-row"><label>栏目类型<select name="column_type" required><option value="fixed">固定栏目</option><option value="growth">引流栏目</option><option value="test">测试栏目</option></select></label><label>栏目名称<input name="name" maxlength="120" placeholder="例如：每周拆一个热点" required></label></div>
               <label>栏目目标<input name="goal" placeholder="希望为受众解决什么问题"></label>
               <div class="form-row"><label>内容形式<input name="format" placeholder="口播 / 访谈 / vlog"></label><label>更新节奏<input name="cadence" placeholder="例如：每周二"></label></div>
-              <label>测试假设（测试栏目填写）<textarea name="hypothesis" rows="2" placeholder="例如：案例开场比结论开场更能留住观众"></textarea></label>
+              <label>测试假设（测试栏目填写）<textarea name="hypothesis" rows="2" placeholder="例：测 4 周，每周 1 次。只换开场，比较完播率；有稳定提升就转固定栏目，否则调整"></textarea></label>
               <button class="button secondary" type="submit">保存栏目</button><p id="column-status" class="status" role="status"></p>
             </form>
             </details>
