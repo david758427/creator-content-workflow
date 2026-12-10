@@ -1245,7 +1245,7 @@ def build_script_prompt(profile: sqlite3.Row, topic: sqlite3.Row, inspirations: 
 新闻线索（来自本地每日新闻库；只能作为选题背景，不代表已核实。引用具体事实前需打开来源核对发布时间和原文）：
 {json.dumps(news, ensure_ascii=False, indent=2)[:6000] if news else '没有找到与本选题匹配的已采集新闻；不要虚构时效性事实。'}
 
-请输出：1) 一句话说明本条内容如何服务于该栏目；2) 分段时间码、口播、动作/情绪、景别/机位、字幕或 B-roll、结尾互动；3) 引用了哪些博主库中的可迁移技巧，以及如何改成创作者自己的表达。让性格关键词体现在措辞节奏中，但不模仿具体真人博主。无来源支持的事实或数据用“待核实”标注，不编造案例或数据。"""
+请输出：1) 一句话说明本条内容如何服务于该栏目；2) 分段时间码、口播、动作/情绪、景别/机位、字幕或 B-roll、结尾互动；3) 引用了哪些博主库中的可迁移技巧，以及如何改成创作者自己的表达。每一段以“### 00:00–00:05｜段落目的”这样的时间码标题起行，下一行直接用“口播：”写可照读文案，再分别用“画面：”“字幕：”“拍摄提示：”写执行说明。让性格关键词体现在措辞节奏中，但不模仿具体真人博主。无来源支持的事实或数据用“待核实”标注，不编造案例或数据。"""
 
 
 def template_script(profile: sqlite3.Row, topic: sqlite3.Row, inspirations: list[sqlite3.Row], news: list[dict[str, str]]) -> str:
@@ -1296,6 +1296,43 @@ def template_script(profile: sqlite3.Row, topic: sqlite3.Row, inspirations: list
 - 真实案例：待补充，勿虚构
 - 个性化语气：依据创作者本人表达习惯二次润色
 """
+
+
+def script_sections(content: str) -> list[dict[str, Any]]:
+    sections = [{"heading": "", "lines": []}]
+    timing = re.compile(r"^(?:\[)?\d{1,2}(?::\d{2})?\s*秒?\s*[-–—~～至]\s*\d{1,2}(?::\d{2})?")
+    label = re.compile(r"^(口播|台词|画面|动作|镜头|机位|景别|字幕|拍摄|拍摄提示|互动|B-roll)[：:]\s*(.*)$", re.IGNORECASE)
+    for raw_line in content.splitlines():
+        line = raw_line.strip()
+        if not line or line in {"```", "```markdown", "```text"}:
+            continue
+        heading = re.match(r"^#{1,6}\s+(.+)$", line)
+        clean_line = re.sub(r"\*\*([^*]+)\*\*", r"\1", line)
+        if heading or timing.match(clean_line):
+            sections.append({"heading": heading.group(1) if heading else clean_line, "lines": []})
+        else:
+            match = label.match(clean_line)
+            sections[-1]["lines"].append((match.group(1), match.group(2)) if match else ("", clean_line))
+    return [section for section in sections if section["heading"] or section["lines"]]
+
+
+@app.get("/topics/<int:topic_id>/script")
+@login_required
+def read_topic_script(topic_id: int) -> Any:
+    topic = db().execute(
+        """SELECT t.title, c.name AS column_name, s.content
+           FROM creator_topics t
+           JOIN creator_columns c ON c.id = t.column_id AND c.user_id = t.user_id
+           JOIN content_scripts s ON s.id = (
+               SELECT id FROM content_scripts
+               WHERE topic_id = t.id AND user_id = t.user_id ORDER BY id DESC LIMIT 1
+           )
+           WHERE t.id = ? AND t.user_id = ?""",
+        (topic_id, session["user_id"]),
+    ).fetchone()
+    if not topic:
+        abort(404)
+    return render_template("script.html", topic=topic, sections=script_sections(topic["content"]))
 
 
 @app.post("/api/topics/<int:topic_id>/script")

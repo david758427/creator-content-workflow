@@ -406,7 +406,7 @@
               ${t.core_angle ? `<p class="workflow-detail"><b>核心角度</b>${escapeHTML(t.core_angle)}</p>` : ''}
               ${t.hook ? `<p class="workflow-detail"><b>开场钩子</b>${escapeHTML(t.hook)}</p>` : ''}
               <button class="button secondary make-script" type="button">${t.script ? '重新生成拍摄文案与脚本' : '生成拍摄文案与脚本'}</button>
-              ${t.script ? `<details class="script-details" open><summary>拍摄文案与脚本</summary><pre>${escapeHTML(t.script)}</pre></details>` : '<p class="hint script-hint">生成后，脚本会显示在这里。</p>'}
+              ${t.script ? `<a class="button secondary" href="/topics/${Number(t.id)}/script">打开拍摄文案与脚本 →</a>` : '<p class="hint script-hint">生成后，脚本会显示在这里。</p>'}
               <button class="icon-button delete-topic" type="button" aria-label="删除选题 ${escapeHTML(t.title)}">删除选题</button>
             </div>
           </details>`).join('') : '<div class="empty-state compact-empty">这个栏目还没有选题。</div>';

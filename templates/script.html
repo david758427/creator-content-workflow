@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ topic.title }} · 拍摄脚本</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+</head>
+<body>
+  <main class="script-reader">
+    <nav aria-label="脚本导航">
+      <a href="{{ url_for('index', _anchor='creator-content') }}">← 返回栏目与选题</a>
+    </nav>
+    <header class="script-reader-header">
+      <p>{{ topic.column_name }} · 拍摄文案与脚本</p>
+      <h1>{{ topic.title }}</h1>
+    </header>
+    {% for section in sections %}
+      <section class="script-reader-section">
+        {% if section.heading %}<h2>{{ section.heading }}</h2>{% endif %}
+        {% for label, text in section.lines %}
+          {% if label %}
+            <div class="script-reader-line{% if label in ('口播', '台词') %} script-reader-dialogue{% endif %}">
+              <strong>{{ label }}</strong><p>{{ text }}</p>
+            </div>
+          {% else %}
+            <p>{{ text }}</p>
+          {% endif %}
+        {% endfor %}
+      </section>
+    {% endfor %}
+  </main>
+</body>
+</html>
