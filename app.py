@@ -270,23 +270,31 @@ def _user_ai_cipher() -> Fernet:
     return Fernet(derived)
 
 
-def ai_providers() -> dict[str, str]:
-    providers = {
-        "openai": "https://api.openai.com/v1/responses",
-        "DeepSeek": "https://api.deepseek.com/chat/completions",
-        "Gemini": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-    }
+# provider ID -> display name, request URL, default model
+BUILTIN_AI_PROVIDERS = {
+    "openai": ("OpenAI", "https://api.openai.com/v1/responses", "gpt-4.1-mini"),
+    "DeepSeek": ("DeepSeek", "https://api.deepseek.com/chat/completions", "deepseek-flash"),
+    "Gemini": ("Gemini", "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", "gemini-flash-latest"),
+    "doubao": ("豆包（火山方舟）", "https://ark.cn-beijing.volces.com/api/v3/chat/completions", "doubao-seed-2-1-pro-260915"),
+    "qwen": ("通义千问（阿里云百炼）", "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions", "qwen-plus"),
+    "glm": ("智谱 GLM", "https://open.bigmodel.cn/api/paas/v4/chat/completions", "glm-4.7-flash"),
+}
+
+
+def ai_providers() -> dict[str, tuple[str, str, str]]:
+    providers = BUILTIN_AI_PROVIDERS.copy()
     for provider, endpoint in json.loads(os.getenv("AI_COMPATIBLE_ENDPOINTS", "{}")).items():
         url = urlsplit(endpoint)
         if provider != "openai" and url.scheme == "https" and url.hostname and not (
             url.username or url.password or url.query or url.fragment
         ):
-            providers[provider] = endpoint.rstrip("/") + "/chat/completions"
+            label, _, default_model = providers.get(provider, (provider, "", ""))
+            providers[provider] = (label, endpoint.rstrip("/") + "/chat/completions", default_model)
     return providers
 
 
 def request_user_ai(provider: str, payload: dict[str, Any], api_key: str, timeout: int = 120) -> dict[str, Any]:
-    endpoint = ai_providers()[provider]
+    _, endpoint, _ = ai_providers()[provider]
     if provider == "openai":
         return post_json(endpoint, payload, api_key, timeout)
     messages = payload["input"]
@@ -337,7 +345,10 @@ def ai_settings() -> Any:
     if request.method == "GET":
         row = db().execute("SELECT model, provider FROM user_ai_settings WHERE user_id = ?", (user_id,)).fetchone()
         return jsonify(configured=bool(row), model=row["model"] if row else "gpt-4.1-mini",
-                       provider=row["provider"] if row else "openai", providers=list(ai_providers()))
+                       provider=row["provider"] if row else "openai", providers=[
+                           {"id": key, "label": label, "default_model": default_model}
+                           for key, (label, _, default_model) in ai_providers().items()
+                       ])
     try:
         require_csrf()
         if request.method == "DELETE":
@@ -346,10 +357,11 @@ def ai_settings() -> Any:
             return jsonify(configured=False)
         payload = request.get_json(force=True)
         api_key = str(payload.get("api_key", "")).strip()
-        model = str(payload.get("model", "gpt-4.1-mini")).strip()
         provider = str(payload.get("provider", "openai"))
-        if provider not in ai_providers():
+        profile = ai_providers().get(provider)
+        if not profile:
             raise ValueError("请选择已配置的 AI 服务商。")
+        model = str(payload.get("model", profile[2])).strip()
         if len(api_key) > 500:
             raise ValueError("API Key 长度不正确。")
         if not model or len(model) > 100 or not re.fullmatch(r"[A-Za-z0-9._:/-]+", model):

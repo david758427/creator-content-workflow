@@ -27,15 +27,23 @@
     const keyField = aiSettingsForm.elements.api_key;
     const providerField = aiSettingsForm.elements.provider;
     const modelField = aiSettingsForm.elements.model;
+    const defaultModels = new Map();
+    providerField.addEventListener('change', () => {
+      modelField.value = defaultModels.get(providerField.value) || '';
+      keyField.value = '';
+      aiSettingsStatus.textContent = '请填写所选服务商的 API Key。默认模型可以手动修改。';
+    });
     request('/api/ai/settings', 'GET', null).then((settings) => {
       aiConfigured = settings.configured;
-      providerField.replaceChildren(...settings.providers.map((provider) =>
-        new Option(provider === 'openai' ? 'OpenAI' : provider, provider)));
-      if (settings.configured && !settings.providers.includes(settings.provider)) {
+      providerField.replaceChildren(...settings.providers.map(({ id, label, default_model }) => {
+        defaultModels.set(id, default_model);
+        return new Option(label, id);
+      }));
+      if (settings.configured && !defaultModels.has(settings.provider)) {
         providerField.add(new Option(`${settings.provider}（暂不可用）`, settings.provider));
       }
       providerField.value = settings.provider;
-      modelField.value = settings.model || 'gpt-4.1-mini';
+      modelField.value = settings.model || defaultModels.get(settings.provider) || '';
       aiSettingsDelete.hidden = !aiConfigured;
       aiSettingsStatus.textContent = aiConfigured
         ? `已连接个人 AI（${settings.model}）。保存新 Key 可替换；留空会保留现有 Key。`

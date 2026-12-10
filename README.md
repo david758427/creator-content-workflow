@@ -31,7 +31,7 @@ cp .env.example .env
 python app.py
 ```
 
-打开 `http://127.0.0.1:5000`，点击“用 Beagle 注册 / 登录”并在 Beagle 窗口确认。本站以 Beagle 公共身份标识关联工作区，不接触身份私钥。设置 `.env` 中 `BEAGLE_AUTH_ORIGINS` 为地址栏中的完整来源；上线时使用 HTTPS 域名。登录后在“我的 AI”中填写用户自己的 AI API Key 、服务商和模型名称。内置 OpenAI、DeepSeek 和 Gemini。部署者可通过 `AI_COMPATIBLE_ENDPOINTS` 添加使用 Bearer 认证与 Chat Completions 协议的可信 HTTPS 服务商或模型网关。Key 会用稳定的 `SECRET_KEY` 加密后保存在用户记录中，页面和管理员接口不会返回 Key；更换 `SECRET_KEY` 前应先迁移并重新加密这些设置。每位用户承担所选服务商的 API 费用。视频画面需要视觉模型，只有 OpenAI 配置会调用语音转写。先保存创作者画像，再录制最多 15 秒短视频并明确勾选 AI 分析授权。摄像头只在本机浏览器页面中录制，服务端只收到抽取的 JPEG 帧和音频转写所需的录音。
+打开 `http://127.0.0.1:5000`，点击“用 Beagle 注册 / 登录”并在 Beagle 窗口确认。本站以 Beagle 公共身份标识关联工作区，不接触身份私钥。设置 `.env` 中 `BEAGLE_AUTH_ORIGINS` 为地址栏中的完整来源；上线时使用 HTTPS 域名。登录后在“我的 AI”中填写用户自己的 AI API Key 、服务商和模型名称。内置 OpenAI、DeepSeek、Gemini、豆包、通义千问和智谱 GLM。切换服务商会填入默认模型，可改成账号已开通的模型 ID。火山方舟使用自定义推理接入点时，可填写其接入点 ID。千问预设使用中国内地接口，部署者可通过 `AI_COMPATIBLE_ENDPOINTS` 的 `qwen` 项配置北京工作空间专属地址。部署者可通过 `AI_COMPATIBLE_ENDPOINTS` 添加使用 Bearer 认证与 Chat Completions 协议的可信 HTTPS 服务商或模型网关。Key 会用稳定的 `SECRET_KEY` 加密后保存在用户记录中，页面和管理员接口不会返回 Key；更换 `SECRET_KEY` 前应先迁移并重新加密这些设置。每位用户承担所选服务商的 API 费用。视频画面需要视觉模型，只有 OpenAI 配置会调用语音转写。先保存创作者画像，再录制最多 15 秒短视频并明确勾选 AI 分析授权。摄像头只在本机浏览器页面中录制，服务端只收到抽取的 JPEG 帧和音频转写所需的录音。
 
 回声 AI 陪伴应用可读取当前登录账号的「我喜欢的博主」。默认允许本机 4173 端口，通过其他地址运行回声时可配置 `ECHO_COMPANION_ORIGINS`。
 
