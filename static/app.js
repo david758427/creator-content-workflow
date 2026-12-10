@@ -25,14 +25,21 @@
 
   if (aiSettingsForm) {
     const keyField = aiSettingsForm.elements.api_key;
+    const providerField = aiSettingsForm.elements.provider;
     const modelField = aiSettingsForm.elements.model;
     request('/api/ai/settings', 'GET', null).then((settings) => {
       aiConfigured = settings.configured;
+      providerField.replaceChildren(...settings.providers.map((provider) =>
+        new Option(provider === 'openai' ? 'OpenAI' : provider, provider)));
+      if (settings.configured && !settings.providers.includes(settings.provider)) {
+        providerField.add(new Option(`${settings.provider}（暂不可用）`, settings.provider));
+      }
+      providerField.value = settings.provider;
       modelField.value = settings.model || 'gpt-4.1-mini';
       aiSettingsDelete.hidden = !aiConfigured;
       aiSettingsStatus.textContent = aiConfigured
         ? `已连接个人 AI（${settings.model}）。保存新 Key 可替换；留空会保留现有 Key。`
-        : '尚未连接个人 AI。请填写自己的 OpenAI API Key。';
+        : '尚未连接个人 AI。请填写所选服务商的 API Key。';
     }).catch((error) => { aiSettingsStatus.textContent = error.message; });
 
     aiSettingsForm.addEventListener('submit', async (event) => {
@@ -43,6 +50,7 @@
       try {
         const settings = await request('/api/ai/settings', 'POST', {
           api_key: keyField.value,
+          provider: providerField.value,
           model: modelField.value.trim(),
         });
         aiConfigured = settings.configured;

@@ -49,18 +49,19 @@
       {% endfor %}
       <section class="panel personal-ai-panel">
         <div class="section-heading"><div><p class="eyebrow">YOUR OWN AI</p><h2>我的 AI 对话与创作</h2></div><span class="identity-badge">个人 API Key</span></div>
-        <p class="section-copy">连接你自己的 OpenAI API 账号。栏目建议、选题、脚本、博主识别和对话都会用你保存的 Key 与模型；视频转写也使用你的 Key。平台不会用管理员的 AI Key 代替你。</p>
+        <p class="section-copy">选择服务商并填写该服务商的 API Key 和模型名称。视频画面分析需要视觉模型，语音转写目前由 OpenAI 提供。</p>
         <div class="personal-ai-grid">
           <form id="ai-settings-form" class="workflow-form ai-settings-form">
-            <label>OpenAI API Key<input name="api_key" type="password" autocomplete="new-password" placeholder="sk-…（保存后不会再次显示）"></label>
+            <label>AI 服务商<select name="provider"><option value="openai">OpenAI</option></select></label>
+            <label>API Key<input name="api_key" type="password" autocomplete="new-password" placeholder="保存后不会再次显示"></label>
             <label>模型名称<input name="model" value="gpt-4.1-mini" maxlength="100" placeholder="例如 gpt-4.1-mini" required></label>
             <div class="plan-actions"><button class="button secondary" type="submit">保存我的 AI 设置</button><button id="ai-settings-delete" class="button quiet" type="button" hidden>移除已保存的 Key</button></div>
             <p id="ai-settings-status" class="status" role="status">尚未连接个人 AI。</p>
-            <p class="hint">Key 会按账号加密保存在本应用数据库中，仅供你自己的 AI 请求使用。请使用 OpenAI API Key；ChatGPT 订阅不包含 API 额度，调用费用由你的 OpenAI API 账号承担。</p>
+            <p class="hint">Key 会按账号加密保存在本应用数据库中，仅供你自己的 AI 请求使用。调用费用由你选择的服务商结算。</p>
           </form>
           <section class="ai-chat" aria-labelledby="ai-chat-title">
             <h3 id="ai-chat-title" class="workflow-subtitle">和你的 AI 讨论内容</h3>
-            <p class="hint ai-chat-privacy">对话内容仅在当前页面暂存并发送给你的 OpenAI API；刷新页面后清空，不保存在本站。</p>
+            <p class="hint ai-chat-privacy">对话内容仅在当前页面暂存并发送给你选择的 AI 服务商；刷新页面后清空，不保存在本站。</p>
             <div id="ai-chat-messages" class="ai-chat-messages" role="log" aria-live="polite"><p class="hint">可以讨论定位、栏目、选题或脚本。AI 会参考你自己的创作者画像和工作流。</p></div>
             <form id="ai-chat-form" class="ai-chat-form"><label class="sr-only" for="ai-chat-input">输入你想讨论的问题</label><textarea id="ai-chat-input" rows="3" maxlength="4000" placeholder="例如：根据我的性格，帮我把这个选题改成更自然的开场……" required></textarea><button class="button primary" type="submit">发送给我的 AI</button></form>
           </section>

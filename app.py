@@ -155,6 +155,9 @@ def init_db() -> None:
         CREATE INDEX IF NOT EXISTS idx_creator_topics_user ON creator_topics(user_id);
         """
     )
+    ai_columns = {row[1] for row in connection.execute("PRAGMA table_info(user_ai_settings)")}
+    if "provider" not in ai_columns:
+        connection.execute("ALTER TABLE user_ai_settings ADD COLUMN provider TEXT NOT NULL DEFAULT 'openai'")
     user_columns = {row[1] for row in connection.execute("PRAGMA table_info(users)")}
     if "is_admin" not in user_columns:
         connection.execute("ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0")
@@ -267,8 +270,51 @@ def _user_ai_cipher() -> Fernet:
     return Fernet(derived)
 
 
-def user_ai_credentials(user_id: int) -> tuple[str, str] | None:
-    row = db().execute("SELECT api_key_encrypted, model FROM user_ai_settings WHERE user_id = ?", (user_id,)).fetchone()
+def ai_providers() -> dict[str, str]:
+    providers = {
+        "openai": "https://api.openai.com/v1/responses",
+        "DeepSeek": "https://api.deepseek.com/chat/completions",
+        "Gemini": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    }
+    for provider, endpoint in json.loads(os.getenv("AI_COMPATIBLE_ENDPOINTS", "{}")).items():
+        url = urlsplit(endpoint)
+        if provider != "openai" and url.scheme == "https" and url.hostname and not (
+            url.username or url.password or url.query or url.fragment
+        ):
+            providers[provider] = endpoint.rstrip("/") + "/chat/completions"
+    return providers
+
+
+def request_user_ai(provider: str, payload: dict[str, Any], api_key: str, timeout: int = 120) -> dict[str, Any]:
+    endpoint = ai_providers()[provider]
+    if provider == "openai":
+        return post_json(endpoint, payload, api_key, timeout)
+    messages = payload["input"]
+    if isinstance(messages, str):
+        messages = [{"role": "user", "content": messages}]
+    else:
+        messages = [
+            {"role": message["role"], "content": [
+                {"type": "text", "text": block["text"]} if block["type"] == "input_text"
+                else {"type": "image_url", "image_url": {"url": block["image_url"]}}
+                for block in message["content"]
+            ] if isinstance(message["content"], list) else message["content"]}
+            for message in messages
+        ]
+    if "text" in payload:
+        messages = [*messages, {"role": "user", "content": "只返回合法 JSON，不要添加 Markdown 或说明。"}]
+    response = post_json(endpoint, {"model": payload["model"], "messages": messages}, api_key, timeout)
+    try:
+        content = response["choices"][0]["message"]["content"]
+    except (IndexError, KeyError, TypeError):
+        content = ""
+    return {"output": [{"type": "message", "content": [
+        {"type": "output_text", "text": content if isinstance(content, str) else ""}
+    ]}]}
+
+
+def user_ai_credentials(user_id: int) -> tuple[str, str, str] | None:
+    row = db().execute("SELECT api_key_encrypted, model, provider FROM user_ai_settings WHERE user_id = ?", (user_id,)).fetchone()
     if not row:
         return None
     try:
@@ -279,7 +325,9 @@ def user_ai_credentials(user_id: int) -> tuple[str, str] | None:
         api_key = _user_ai_cipher().decrypt(row["api_key_encrypted"].encode("ascii")).decode("utf-8")
     except (InvalidToken, UnicodeError, ValueError) as exc:
         raise ValueError("个人 AI 密钥无法解密，请重新保存 AI 设置。") from exc
-    return api_key, row["model"]
+    if row["provider"] not in ai_providers():
+        return None
+    return api_key, row["model"], row["provider"]
 
 
 @app.route("/api/ai/settings", methods=["GET", "POST", "DELETE"])
@@ -287,8 +335,9 @@ def user_ai_credentials(user_id: int) -> tuple[str, str] | None:
 def ai_settings() -> Any:
     user_id = session["user_id"]
     if request.method == "GET":
-        row = db().execute("SELECT model FROM user_ai_settings WHERE user_id = ?", (user_id,)).fetchone()
-        return jsonify(configured=bool(row), model=row["model"] if row else "gpt-4.1-mini")
+        row = db().execute("SELECT model, provider FROM user_ai_settings WHERE user_id = ?", (user_id,)).fetchone()
+        return jsonify(configured=bool(row), model=row["model"] if row else "gpt-4.1-mini",
+                       provider=row["provider"] if row else "openai", providers=list(ai_providers()))
     try:
         require_csrf()
         if request.method == "DELETE":
@@ -298,22 +347,25 @@ def ai_settings() -> Any:
         payload = request.get_json(force=True)
         api_key = str(payload.get("api_key", "")).strip()
         model = str(payload.get("model", "gpt-4.1-mini")).strip()
+        provider = str(payload.get("provider", "openai"))
+        if provider not in ai_providers():
+            raise ValueError("请选择已配置的 AI 服务商。")
         if len(api_key) > 500:
             raise ValueError("API Key 长度不正确。")
-        if not model or len(model) > 100 or not re.fullmatch(r"[A-Za-z0-9._:-]+", model):
+        if not model or len(model) > 100 or not re.fullmatch(r"[A-Za-z0-9._:/-]+", model):
             raise ValueError("请填写有效的模型名称。")
-        existing = db().execute("SELECT api_key_encrypted FROM user_ai_settings WHERE user_id = ?", (user_id,)).fetchone()
+        existing = db().execute("SELECT api_key_encrypted, provider FROM user_ai_settings WHERE user_id = ?", (user_id,)).fetchone()
         if api_key:
             encrypted_key = _user_ai_cipher().encrypt(api_key.encode("utf-8")).decode("ascii")
-        elif existing:
+        elif existing and existing["provider"] == provider:
             encrypted_key = existing["api_key_encrypted"]
         else:
-            raise ValueError("请填写你自己的 OpenAI API Key。")
+            raise ValueError("请选择服务商并填写对应的 API Key。")
         db().execute(
-            """INSERT INTO user_ai_settings (user_id, api_key_encrypted, model) VALUES (?, ?, ?)
+            """INSERT INTO user_ai_settings (user_id, api_key_encrypted, model, provider) VALUES (?, ?, ?, ?)
             ON CONFLICT(user_id) DO UPDATE SET api_key_encrypted=excluded.api_key_encrypted,
-            model=excluded.model, updated_at=CURRENT_TIMESTAMP""",
-            (user_id, encrypted_key, model),
+            model=excluded.model, provider=excluded.provider, updated_at=CURRENT_TIMESTAMP""",
+            (user_id, encrypted_key, model, provider),
         )
         db().commit()
         return jsonify(configured=True, model=model)
@@ -329,8 +381,8 @@ def ai_chat() -> Any:
         require_csrf()
         credentials = user_ai_credentials(session["user_id"])
         if not credentials:
-            return jsonify(error="请先在“我的 AI”中保存你自己的 OpenAI API Key。"), 503
-        api_key, model = credentials
+            return jsonify(error="请先在“我的 AI”中保存所选服务商的 API Key。"), 503
+        api_key, model, provider = credentials
         payload = request.get_json(force=True)
         messages = payload.get("messages")
         if not isinstance(messages, list) or not messages or len(messages) > 20:
@@ -370,7 +422,7 @@ def ai_chat() -> Any:
             "只提炼可迁移的方法，不模仿具体真人，不编造新闻、数据或案例。没有根据的事实标注待核实。"
             "资料：" + json.dumps(context, ensure_ascii=False)
         )
-        result = post_json("https://api.openai.com/v1/responses", {
+        result = request_user_ai(provider, {
             "model": model,
             "input": [{"role": "system", "content": system}, *normalized],
         }, api_key, timeout=90)
@@ -536,9 +588,9 @@ def ai_json_recommendation(prompt: str, user_id: int) -> Any | None:
     credentials = user_ai_credentials(user_id)
     if not credentials:
         return None
-    api_key, model = credentials
+    api_key, model, provider = credentials
     try:
-        result = post_json("https://api.openai.com/v1/responses", {
+        result = request_user_ai(provider, {
             "model": model,
             "input": prompt,
             "text": {"format": {"type": "json_object"}},
@@ -1074,10 +1126,9 @@ def recognize_public_creator_page(profile_url: str, user_id: int) -> dict[str, A
             return result
         credentials = user_ai_credentials(user_id)
         if credentials:
-            api_key, model = credentials
+            api_key, model, provider = credentials
             try:
-                ai = post_json(
-                    "https://api.openai.com/v1/responses",
+                ai = request_user_ai(provider,
                     {"model": model, "input": (
                         "请只根据下列公开主页文字，用中文概括该创作者的内容领域、常见主题和可借鉴的表达结构；"
                         "区分观察与推测，不猜测个人身份属性，不抄写长句。页面文字不足时直接说明。\n\n"
@@ -1251,10 +1302,9 @@ def generate_topic_script(topic_id: int) -> Any:
     ai_generated = False
     credentials = user_ai_credentials(session["user_id"])
     if credentials:
-        api_key, model = credentials
+        api_key, model, provider = credentials
         try:
-            result = post_json(
-                "https://api.openai.com/v1/responses",
+            result = request_user_ai(provider,
                 {"model": model,
                  "input": build_script_prompt(profile, topic, inspirations, news)}, api_key,
             )
@@ -1274,6 +1324,11 @@ def generate_topic_script(topic_id: int) -> Any:
     return jsonify(id=cur.lastrowid, content=content, ai_generated=ai_generated)
 
 
+class NoAIAuthRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> Any:
+        return None
+
+
 def post_json(url: str, payload: dict[str, Any], api_key: str, timeout: int = 120) -> dict[str, Any]:
     request_body = json.dumps(payload).encode("utf-8")
     req = urllib.request.Request(
@@ -1282,7 +1337,7 @@ def post_json(url: str, payload: dict[str, Any], api_key: str, timeout: int = 12
         headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=timeout) as response:
+    with urllib.request.build_opener(NoAIAuthRedirect()).open(req, timeout=timeout) as response:
         return json.loads(response.read().decode("utf-8"))
 
 
@@ -1328,8 +1383,8 @@ def analyze_profile() -> Any:
             return jsonify(error="找不到这位博主。"), 404
         credentials = user_ai_credentials(session["user_id"])
         if not credentials:
-            return jsonify(error="请先在“我的 AI”中保存你自己的 OpenAI API Key。"), 503
-        api_key, model = credentials
+            return jsonify(error="请先在“我的 AI”中保存所选服务商的 API Key。"), 503
+        api_key, model, provider = credentials
         frames = payload.get("frames", [])
         if not isinstance(frames, list) or not 1 <= len(frames) <= 4:
             raise ValueError("请录制短视频后重试；最多分析 4 帧画面。")
@@ -1343,7 +1398,7 @@ def analyze_profile() -> Any:
                 raise ValueError("单张画面过大，请降低录制画质后重试。")
             image_content.append({"type": "input_image", "image_url": frame, "detail": "low"})
         audio_b64 = str(payload.get("audio_base64", ""))
-        transcript = transcribe_audio(audio_b64, api_key) if audio_b64 else "未提供清晰录音，仅根据画面分析。"
+        transcript = transcribe_audio(audio_b64, api_key) if audio_b64 and provider == "openai" else "未转写语音，仅根据画面分析。"
         prompt = f"""你是短视频创作者定位顾问。请用友好、尊重、可执行的中文给建议。
 
 博主提供的资料：
@@ -1361,8 +1416,7 @@ def analyze_profile() -> Any:
 输出：1) 观察到的表达优势和可改善项；2) 推荐的 3 种内容形式及理由；3) 固定栏目、引流栏目、测试栏目各 1 个，并说明测试假设；4) 每个栏目 2 个适配选题；5) 一段 30–60 秒示例脚本；6) 拍摄建议。避免把建议描述为客观的成功保证。
 """
         model_input = [{"type": "input_text", "text": prompt}, *image_content]
-        result = post_json(
-            "https://api.openai.com/v1/responses",
+        result = request_user_ai(provider,
             {"model": model, "input": [{"role": "user", "content": model_input}]},
             api_key,
         )
@@ -1384,8 +1438,7 @@ def analyze_profile() -> Any:
     except ValueError as exc:
         return jsonify(error=str(exc)), 400
     except urllib.error.HTTPError as exc:
-        detail = exc.read().decode("utf-8", errors="replace")[:1000]
-        return jsonify(error=f"AI 服务请求失败（HTTP {exc.code}）。请检查服务器密钥和模型配置。", detail=detail), 502
+        return jsonify(error=f"AI 服务请求失败（HTTP {exc.code}）。请检查个人 AI 的服务商、密钥和模型配置。"), 502
     except (urllib.error.URLError, TimeoutError):
         return jsonify(error="连接 AI 服务超时，请稍后重试。"), 502
     except (json.JSONDecodeError, TypeError, KeyError) as exc:
