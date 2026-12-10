@@ -338,6 +338,7 @@
     let suggestedColumns = [];
     let suggestedTopics = [];
     const typeLabels = { fixed: '固定栏目', growth: '引流栏目', test: '测试栏目' };
+    const columnTypes = ['fixed', 'growth', 'test'];
     const stageDefaults = {
       exploration: { posts_per_week: 4, fixed_ratio: 40, growth_ratio: 40, test_ratio: 20 },
       growth: { posts_per_week: 5, fixed_ratio: 30, growth_ratio: 50, test_ratio: 20 },
@@ -396,7 +397,7 @@
         recommendTopicsButton.disabled = !columns.length || !publishingPlan.configured;
         const openTopicIds = new Set([...columnList.querySelectorAll('.topic-detail[open]')].map((item) => item.dataset.topicId));
         const openCreateForms = new Set([...columnList.querySelectorAll('.topic-create[open]')].map((item) => item.dataset.columnId));
-        columnList.innerHTML = columns.length ? columns.map((c) => {
+        const renderColumn = (c) => {
           const nestedTopics = topics.filter((t) => Number(t.column_id) === Number(c.id));
           const topicMarkup = nestedTopics.length ? nestedTopics.map((t) => `<details class="topic-detail" data-topic-id="${t.id}" ${openTopicIds.has(String(t.id)) ? 'open' : ''}>
             <summary>${escapeHTML(t.title)}<span class="topic-open-label">点开展开</span></summary>
@@ -424,7 +425,14 @@
               <button class="button primary" type="submit">保存选题</button><p class="status topic-status" role="status"></p>
             </form>
           </details>${topicMarkup}</div></article>`;
-        }).join('') : '<div class="empty-state">保存栏目后会显示在这里。</div>';
+        };
+        columnList.innerHTML = columnTypes.map((type) => {
+          const cards = columns.filter((column) => column.column_type === type);
+          return `<section class="column-lane" aria-label="${typeLabels[type]}">
+            <h4>${typeLabels[type]}</h4>
+            ${cards.length ? cards.map(renderColumn).join('') : '<div class="empty-state compact-empty">暂无栏目</div>'}
+          </section>`;
+        }).join('');
       } catch (error) {
         setFormStatus('column-status', error.message, true);
       }
@@ -446,7 +454,7 @@
       status.textContent = '正在结合画像和博主库整理栏目建议…';
       try {
         const data = await request('/api/recommendations/columns', 'POST', {});
-        suggestedColumns = data.columns;
+        suggestedColumns = columnTypes.flatMap((type) => data.columns.filter((item) => item.column_type === type));
         columnRecommendations.innerHTML = suggestedColumns.map((item, index) => `<article class="recommendation-card">
           <span class="type-pill ${escapeHTML(item.column_type)}">${escapeHTML(typeLabels[item.column_type] || item.column_type)}</span><h4>${escapeHTML(item.name)}</h4>
           <p><b>栏目目标</b>${escapeHTML(item.goal)}</p><p><b>内容形式</b>${escapeHTML(item.format)}</p>
