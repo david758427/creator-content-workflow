@@ -1,0 +1,31 @@
+#local-annotations {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 10002;
+  width: min(330px, calc(100vw - 32px));
+  text-align: right;
+}
+#annotation-tools {
+  margin-top: 8px;
+  padding: 12px;
+  background: white;
+  color: #172540;
+  border: 1px solid #8ea8d5;
+  border-radius: 10px;
+  text-align: left;
+  box-shadow: 0 6px 20px #16345b33;
+  overflow-wrap: anywhere;
+}
+#annotation-tools p { margin: 0 0 8px; }
+#annotation-tools textarea { display: block; width: 100%; margin: 4px 0 8px; }
+#local-annotations button { cursor: pointer; padding: 6px 12px; }
+#annotation-layer { position: fixed; inset: 0; z-index: 10000; cursor: crosshair; touch-action: none; }
+#annotation-box {
+  position: fixed;
+  z-index: 10001;
+  pointer-events: none;
+  border: 2px solid #1967db;
+  background: #1967db22;
+  box-sizing: border-box;
+}

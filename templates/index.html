@@ -165,5 +165,21 @@
       <p class="privacy-note">普通账号只能访问自己的工作空间；具有管理员权限的运营者可在管理后台查看各账号资料。视频在浏览器本地抽帧；只有你勾选授权并点击“分析”后，画面帧和录音才会发送给你连接的个人 AI。</p>
     {% endif %}
   </main>
+  {% if config.get('LOCAL_ANNOTATIONS') %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='local-annotations.css') }}">
+    <script src="{{ url_for('static', filename='local-annotations.js') }}" defer></script>
+    <aside id="local-annotations" aria-label="本地批注">
+      <button id="annotation-toggle" type="button" aria-pressed="false">本地批注</button>
+      <div id="annotation-tools" hidden>
+        <p>点选元素，或按住左键拖框。Esc 退出批注。</p>
+        <output id="annotation-target" aria-live="polite"></output>
+        <label>修改要求<textarea id="annotation-note" rows="3"></textarea></label>
+        <button id="annotation-copy" type="button" disabled>复制反馈</button>
+        <output id="annotation-status" aria-live="polite"></output>
+      </div>
+    </aside>
+    <div id="annotation-layer" hidden aria-hidden="true"></div>
+    <div id="annotation-box" hidden aria-hidden="true"></div>
+  {% endif %}
 </body>
 </html>

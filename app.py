@@ -32,6 +32,7 @@ load_dotenv(ROOT / ".env")
 app = Flask(__name__)
 app.secret_key = os.getenv("SECRET_KEY", "") or secrets.token_urlsafe(48)
 app.config.update(
+    LOCAL_ANNOTATIONS=os.getenv("LOCAL_ANNOTATIONS") == "1",
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_COOKIE_SECURE=os.getenv("COOKIE_SECURE", "0") == "1",
