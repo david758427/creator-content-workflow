@@ -5,16 +5,40 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ topic.title }} · 拍摄脚本</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+  {% if share_url %}<script src="{{ url_for('static', filename='script-share.js') }}" defer></script>{% endif %}
 </head>
 <body>
   <main class="script-reader">
+    {% if not public %}
     <nav aria-label="脚本导航">
       <a href="{{ url_for('index', _anchor='creator-content') }}">← 返回栏目与选题</a>
     </nav>
+    {% endif %}
     <header class="script-reader-header">
-      <p>{{ topic.column_name }} · 拍摄文案与脚本</p>
+      <p>{% if public %}拍摄文案与脚本 · 只读{% else %}{{ topic.column_name }} · 拍摄文案与脚本{% endif %}</p>
       <h1>{{ topic.title }}</h1>
     </header>
+    {% if not public %}
+      <section class="script-reader-section" aria-label="分享脚本">
+        <form action="{{ url_for('change_script_share', topic_id=topic.id) }}" method="post">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          {% if share_url %}
+            <label for="script-share-url">拍摄团队只读链接</label>
+            <input id="script-share-url" class="script-share-url" type="url" value="{{ share_url }}" readonly>
+            <button class="button secondary" id="copy-script-share" type="button">复制链接</button>
+            <button class="button quiet" type="submit" name="action" value="revoke">撤销链接</button>
+            {% if topic.shared_script_id != topic.script_id %}
+              <p>链接仍指向先前分享的版本。更新后，旧链接将失效。</p>
+              <button class="button secondary" type="submit" name="action" value="create">分享当前版本</button>
+            {% endif %}
+            <p id="script-share-status" role="status">任何拿到链接的人都可以查看这条脚本。</p>
+          {% else %}
+            <button class="button secondary" type="submit" name="action" value="create">分享脚本</button>
+            <p>生成当前脚本的只读链接。拿到链接即可查看，无需登录。</p>
+          {% endif %}
+        </form>
+      </section>
+    {% endif %}
     {% for section in sections %}
       <section class="script-reader-section">
         {% if section.heading %}<h2>{{ section.heading }}</h2>{% endif %}

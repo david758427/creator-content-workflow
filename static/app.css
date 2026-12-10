@@ -61,3 +61,5 @@
 .script-reader-line strong { color: #2457a6; }
 .script-reader-dialogue { background: #f0f5ff; border-radius: 8px; }
 .script-reader-dialogue p { font-size: 1.15rem; }
+
+.script-share-url { display: block; width: 100%; margin: 8px 0 12px; }

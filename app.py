@@ -153,6 +153,11 @@ def init_db() -> None:
             title TEXT NOT NULL, content TEXT NOT NULL,
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
+        CREATE TABLE IF NOT EXISTS script_shares (
+            topic_id INTEGER PRIMARY KEY REFERENCES creator_topics(id) ON DELETE CASCADE,
+            script_id INTEGER NOT NULL REFERENCES content_scripts(id) ON DELETE CASCADE,
+            token TEXT NOT NULL UNIQUE
+        );
         CREATE INDEX IF NOT EXISTS idx_creator_profiles_user ON creator_profiles(user_id);
         CREATE INDEX IF NOT EXISTS idx_favorite_bloggers_user ON favorite_bloggers(user_id);
         CREATE INDEX IF NOT EXISTS idx_creator_columns_user ON creator_columns(user_id);
@@ -226,6 +231,10 @@ def login_required(fn: Any) -> Any:
 def security_headers(response: Any) -> Any:
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "same-origin"
+    if request.endpoint in {"read_topic_script", "change_script_share", "read_shared_script"}:
+        response.headers["Cache-Control"] = "private, no-store"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; "
@@ -1320,19 +1329,69 @@ def script_sections(content: str) -> list[dict[str, Any]]:
 @login_required
 def read_topic_script(topic_id: int) -> Any:
     topic = db().execute(
-        """SELECT t.title, c.name AS column_name, s.content
+        """SELECT t.id, t.title, c.name AS column_name, s.id AS script_id, s.content, sh.token, sh.script_id AS shared_script_id
            FROM creator_topics t
            JOIN creator_columns c ON c.id = t.column_id AND c.user_id = t.user_id
            JOIN content_scripts s ON s.id = (
                SELECT id FROM content_scripts
                WHERE topic_id = t.id AND user_id = t.user_id ORDER BY id DESC LIMIT 1
            )
+           LEFT JOIN script_shares sh ON sh.topic_id = t.id
            WHERE t.id = ? AND t.user_id = ?""",
         (topic_id, session["user_id"]),
     ).fetchone()
     if not topic:
         abort(404)
-    return render_template("script.html", topic=topic, sections=script_sections(topic["content"]))
+    share_path = url_for("read_shared_script", token=topic["token"]) if topic["token"] else None
+    return render_template("script.html", topic=topic, sections=script_sections(topic["content"]),
+                           share_url=request.url_root.rstrip("/") + share_path if share_path else None,
+                           csrf_token=csrf_token())
+
+
+@app.post("/topics/<int:topic_id>/script/share")
+@login_required
+def change_script_share(topic_id: int) -> Any:
+    try:
+        require_csrf()
+    except ValueError:
+        abort(400)
+    conn = db()
+    script = conn.execute(
+        """SELECT s.id FROM content_scripts s JOIN creator_topics t
+           ON t.id = s.topic_id AND t.user_id = s.user_id
+           WHERE t.id = ? AND t.user_id = ? ORDER BY s.id DESC LIMIT 1""",
+        (topic_id, session["user_id"]),
+    ).fetchone()
+    if not script:
+        abort(404)
+    action = request.form.get("action")
+    if action == "revoke":
+        conn.execute("DELETE FROM script_shares WHERE topic_id = ?", (topic_id,))
+    elif action == "create":
+        conn.execute(
+            """INSERT INTO script_shares (topic_id, script_id, token) VALUES (?, ?, ?)
+               ON CONFLICT(topic_id) DO UPDATE SET script_id=excluded.script_id, token=excluded.token""",
+            (topic_id, script["id"], secrets.token_urlsafe(32)),
+        )
+    else:
+        abort(400)
+    conn.commit()
+    return redirect(url_for("read_topic_script", topic_id=topic_id), code=303)
+
+
+@app.get("/share/script/<token>")
+def read_shared_script(token: str) -> Any:
+    if not re.fullmatch(r"[A-Za-z0-9_-]{43}", token):
+        abort(404)
+    script = db().execute(
+        """SELECT s.title, s.content FROM script_shares sh JOIN content_scripts s
+           ON s.id = sh.script_id AND s.topic_id = sh.topic_id WHERE sh.token = ?""",
+        (token,),
+    ).fetchone()
+    if not script:
+        abort(404)
+    return render_template("script.html", topic=script, sections=script_sections(script["content"]), public=True)
+
 
 
 @app.post("/api/topics/<int:topic_id>/script")
