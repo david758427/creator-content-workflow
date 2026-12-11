@@ -31,9 +31,9 @@
     mod
   ));
 
-  // node_modules/curve25519-js/lib/index.js
+  // ../../Codex/2026-12-02/wo/node_modules/curve25519-js/lib/index.js
   var require_lib = __commonJS({
-    "node_modules/curve25519-js/lib/index.js"(exports) {
+    "../../Codex/2026-12-02/wo/node_modules/curve25519-js/lib/index.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
       var _0 = new Uint8Array(16);
@@ -1605,9 +1605,9 @@
     }
   });
 
-  // node_modules/tweetnacl/nacl-fast.js
+  // ../../Codex/2026-12-02/wo/node_modules/tweetnacl/nacl-fast.js
   var require_nacl_fast = __commonJS({
-    "node_modules/tweetnacl/nacl-fast.js"(exports, module) {
+    "../../Codex/2026-12-02/wo/node_modules/tweetnacl/nacl-fast.js"(exports, module) {
       (function(nacl3) {
         "use strict";
         var gf = function(init) {
@@ -3829,7 +3829,7 @@
     }
   });
 
-  // node_modules/@decentnetwork/peer/dist/crypto/sign.js
+  // ../../Codex/2026-12-02/wo/node_modules/@decentnetwork/peer/dist/crypto/sign.js
   var import_curve25519_js = __toESM(require_lib(), 1);
   var import_tweetnacl = __toESM(require_nacl_fast(), 1);
   var SIGNATURE_LENGTH = 64;
@@ -3844,7 +3844,7 @@
     }
   }
 
-  // node_modules/@decentnetwork/peer/dist/utils/base58.js
+  // ../../Codex/2026-12-02/wo/node_modules/@decentnetwork/peer/dist/utils/base58.js
   var ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
   var BASE = 58;
   var INDEX = new Int8Array(128).fill(-1);
@@ -3886,7 +3886,7 @@
     return out;
   }
 
-  // node_modules/@decentnetwork/beagle-connect/src/site.js
+  // ../../Codex/2026-12-02/wo/node_modules/@decentnetwork/beagle-connect/src/site.js
   var import_tweetnacl2 = __toESM(require_nacl_fast(), 1);
   var SITE_STORAGE_KEYS = Object.freeze({
     key: "beagle-connect:identity",
@@ -3909,7 +3909,7 @@
   ]);
   var DEVICE_ID = new RegExp(`^d1\\.(${DEVICE_PLATFORMS.join("|")})\\.(\\d{1,16})\\.([A-Za-z0-9_-]{22})$`);
 
-  // node_modules/@decentnetwork/beagle-connect/src/index.js
+  // ../../Codex/2026-12-02/wo/node_modules/@decentnetwork/beagle-connect/src/index.js
   var DEFAULT_UI_ORIGINS = [
     "http://127.0.0.1:8766",
     "http://localhost:8766",
@@ -4018,13 +4018,16 @@ ${nonce}`);
   }
 
   // auth/beagle-auth.js
-  var button = document.getElementById("beagle-auth-button");
-  if (button) {
+  var buttons = [...document.querySelectorAll("[data-beagle-origin]")];
+  if (buttons.length) {
     const status = document.getElementById("beagle-auth-status");
     const csrf = document.querySelector('meta[name="csrf-token"]')?.content || "";
-    button.addEventListener("click", async () => {
+    const startSignIn = async (button) => {
+      const originalLabel = button.textContent;
       const popup2 = window.open("about:blank", "beagle-connect", "width=420,height=560");
-      button.disabled = true;
+      buttons.forEach((item) => {
+        item.disabled = true;
+      });
       button.textContent = "\u7B49\u5F85 Beagle \u8EAB\u4EFD\u786E\u8BA4\u2026";
       status.textContent = "\u8BF7\u5728\u5F39\u51FA\u7684 Beagle \u7A97\u53E3\u4E2D\u786E\u8BA4\u672C\u7F51\u7AD9\u767B\u5F55\u3002";
       status.classList.remove("error-text");
@@ -4033,7 +4036,7 @@ ${nonce}`);
         const nonceResponse = await fetch("/api/auth/beagle/nonce", { credentials: "same-origin" });
         const nonceResult = await nonceResponse.json();
         if (!nonceResponse.ok) throw new Error(nonceResult.error || "\u65E0\u6CD5\u5F00\u59CB Beagle \u767B\u5F55\u3002");
-        const proof = await signIn({ nonce: nonceResult.nonce, existingWindow: popup2 });
+        const proof = await signIn({ nonce: nonceResult.nonce, existingWindow: popup2, origins: [button.dataset.beagleOrigin] });
         const response = await fetch("/api/auth/beagle", {
           method: "POST",
           credentials: "same-origin",
@@ -4048,9 +4051,12 @@ ${nonce}`);
         if (popup2 && !popup2.closed) popup2.close();
         status.textContent = error.message || "\u767B\u5F55\u6CA1\u6709\u5B8C\u6210\uFF0C\u8BF7\u91CD\u8BD5\u3002";
         status.classList.add("error-text");
-        button.disabled = false;
-        button.textContent = document.querySelector(".bind-beagle-button") ? "\u7ED1\u5B9A Beagle" : "\u7528 Beagle \u6CE8\u518C / \u767B\u5F55";
+        buttons.forEach((item) => {
+          item.disabled = false;
+        });
+        button.textContent = originalLabel;
       }
-    });
+    };
+    buttons.forEach((button) => button.addEventListener("click", () => startSignIn(button)));
   }
 })();
