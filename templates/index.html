@@ -54,11 +54,11 @@
         <p class="section-copy">选择服务商并填写该服务商的 API Key 和模型名称。视频画面分析需要视觉模型，语音转写目前由 OpenAI 提供。</p>
         <div class="personal-ai-grid">
           <form id="ai-settings-form" class="workflow-form ai-settings-form">
-            <label>AI 服务商<select name="provider"><option value="openai">OpenAI</option></select></label>
+            <label>AI 服务商<select name="provider">{% for id, (label, endpoint, model) in ai_provider_options.items() %}<option value="{{ id }}" data-default-model="{{ model }}">{{ label }}</option>{% endfor %}</select></label>
             <label>API Key<input name="api_key" type="password" autocomplete="new-password" placeholder="保存后不会再次显示"></label>
             <label>模型名称<input name="model" value="gpt-4.1-mini" maxlength="100" placeholder="例如 gpt-4.1-mini" required></label>
-            <div class="plan-actions"><button class="button secondary" type="submit">保存我的 AI 设置</button><button id="ai-settings-delete" class="button quiet" type="button" hidden>移除已保存的 Key</button></div>
-            <p id="ai-settings-status" class="status" role="status">尚未连接个人 AI。</p>
+            <div class="plan-actions"><button class="button secondary" type="submit" disabled>保存我的 AI 设置</button><button id="ai-settings-delete" class="button quiet" type="button" hidden>移除已保存的 Key</button></div>
+            <p id="ai-settings-status" class="status" role="status">正在加载个人 AI 设置…</p>
             <p class="hint">Key 会按账号加密保存在本应用数据库中，仅供你自己的 AI 请求使用。调用费用由你选择的服务商结算。</p>
           </form>
           <section class="ai-chat" aria-labelledby="ai-chat-title">

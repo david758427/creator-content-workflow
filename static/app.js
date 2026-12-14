@@ -27,14 +27,17 @@
     const keyField = aiSettingsForm.elements.api_key;
     const providerField = aiSettingsForm.elements.provider;
     const modelField = aiSettingsForm.elements.model;
-    const defaultModels = new Map();
+    const submit = aiSettingsForm.querySelector('[type="submit"]');
+    let settingsReady = false;
+    const defaultModels = new Map([...providerField.options].map((option) => [option.value, option.dataset.defaultModel]));
     providerField.addEventListener('change', () => {
       modelField.value = defaultModels.get(providerField.value) || '';
       keyField.value = '';
+      if (!settingsReady) return;
       aiSettingsStatus.textContent = '请填写所选服务商的 API Key。默认模型可以手动修改。';
     });
     request('/api/ai/settings', 'GET', null).then((settings) => {
-      aiConfigured = settings.configured;
+      if (!Array.isArray(settings.providers) || !settings.providers.length) throw new Error('服务商列表为空');
       providerField.replaceChildren(...settings.providers.map(({ id, label, default_model }) => {
         defaultModels.set(id, default_model);
         return new Option(label, id);
@@ -44,15 +47,21 @@
       }
       providerField.value = settings.provider;
       modelField.value = settings.model || defaultModels.get(settings.provider) || '';
+      settingsReady = true;
+      aiConfigured = settings.configured;
+      submit.disabled = false;
       aiSettingsDelete.hidden = !aiConfigured;
       aiSettingsStatus.textContent = aiConfigured
         ? `已连接个人 AI（${settings.model}）。保存新 Key 可替换；留空会保留现有 Key。`
         : '尚未连接个人 AI。请填写所选服务商的 API Key。';
-    }).catch((error) => { aiSettingsStatus.textContent = error.message; });
+    }).catch(() => {
+      aiSettingsStatus.classList.add('error-text');
+      aiSettingsStatus.textContent = '暂时无法加载个人 AI 设置，当前不能保存或调用。请刷新重试。';
+    });
 
     aiSettingsForm.addEventListener('submit', async (event) => {
       event.preventDefault();
-      const submit = aiSettingsForm.querySelector('[type="submit"]');
+      if (!settingsReady || submit.disabled) return;
       submit.disabled = true;
       aiSettingsStatus.textContent = '正在安全保存…';
       try {

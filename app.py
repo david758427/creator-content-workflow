@@ -271,7 +271,7 @@ def index() -> Any:
         "SELECT * FROM favorite_bloggers WHERE user_id = ? ORDER BY id DESC", (session["user_id"],)
     ).fetchall()
     return render_template(
-        "index.html", user=user, csrf_token=token, profiles=profiles, favorites=favorites
+        "index.html", user=user, csrf_token=token, profiles=profiles, favorites=favorites, ai_provider_options=ai_providers()
     )
 
 
