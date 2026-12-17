@@ -6,7 +6,7 @@
   <meta name="csrf-token" content="{{ csrf_token }}">
   <title>创作者工作室</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
-  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='app.js', v='phase1') }}" defer></script>
   <script src="{{ url_for('static', filename='beagle-auth.bundle.js') }}" defer></script>
 </head>
 <body>
@@ -48,29 +48,13 @@
         <p class="flash {{ category }}">{{ message }}</p>
       {% endfor %}
       <section class="panel personal-ai-panel">
-        <div class="section-heading"><div><p class="eyebrow">YOUR OWN AI</p><h2>我的 AI 对话与创作</h2></div><span class="identity-badge">个人 API Key</span></div>
-        <p class="section-copy">选择服务商并填写该服务商的 API Key 和模型名称。视频画面分析需要视觉模型，语音转写目前由 OpenAI 提供。</p>
-        <div class="personal-ai-grid">
-          <form id="ai-settings-form" class="workflow-form ai-settings-form">
-            <label>AI 服务商<select name="provider"><option value="openai">OpenAI</option></select></label>
-            <label>API Key<input name="api_key" type="password" autocomplete="new-password" placeholder="保存后不会再次显示"></label>
-            <label>模型名称<input name="model" value="gpt-4.1-mini" maxlength="100" placeholder="例如 gpt-4.1-mini" required></label>
-            <div class="plan-actions"><button class="button secondary" type="submit">保存我的 AI 设置</button><button id="ai-settings-delete" class="button quiet" type="button" hidden>移除已保存的 Key</button></div>
-            <p id="ai-settings-status" class="status" role="status">尚未连接个人 AI。</p>
-            <p class="hint">Key 会按账号加密保存在本应用数据库中，仅供你自己的 AI 请求使用。调用费用由你选择的服务商结算。</p>
-          </form>
-          <section class="ai-chat" aria-labelledby="ai-chat-title">
-            <h3 id="ai-chat-title" class="workflow-subtitle">和你的 AI 讨论内容</h3>
-            <p class="hint ai-chat-privacy">对话内容仅在当前页面暂存并发送给你选择的 AI 服务商；刷新页面后清空，不保存在本站。</p>
-            <div id="ai-chat-messages" class="ai-chat-messages" role="log" aria-live="polite"><p class="hint">可以讨论定位、栏目、选题或脚本。AI 会参考你自己的创作者画像和工作流。</p></div>
-            <form id="ai-chat-form" class="ai-chat-form"><label class="sr-only" for="ai-chat-input">输入你想讨论的问题</label><textarea id="ai-chat-input" rows="3" maxlength="4000" placeholder="例如：根据我的性格，帮我把这个选题改成更自然的开场……" required></textarea><button class="button primary" type="submit">发送给我的 AI</button></form>
-          </section>
-        </div>
+        <div class="section-heading"><h2>我的 AI</h2><span class="identity-badge">AI 未开放</span></div>
+        <p class="section-copy">无需 API Key。打开栏目下的选题，点击「生成拍摄文案与脚本」即可用内置模板生成并保存。下次打开选题，可直接查看原稿。</p>
       </section>
       <section class="workspace-units">
         <section class="panel creator-panel">
           <div class="section-heading"><div><p class="eyebrow">CREATOR PROFILE</p><h2>我的创作者画像</h2></div><span class="counter">账号专属</span></div>
-          <p class="section-copy">先描述本人认可的外貌呈现、性格与镜头状态，再录一段短视频，让 AI 根据画面和表达给出内容建议。</p>
+          <p class="section-copy">写下你的外貌呈现、性格和镜头表现，供栏目和选题策划参考。</p>
           <form id="profile-form" class="profile-form">
             {% set profile = profiles[0] if profiles else none %}
             <label>创作者名称<input name="name" value="{{ profile['name'] if profile else '' }}" placeholder="例如：小林" maxlength="100" required></label>
@@ -80,16 +64,7 @@
             <label>镜头表现力<textarea name="camera_presence" rows="2" placeholder="例如：眼神交流自然、语速快、擅长即兴">{{ profile['camera_presence'] if profile else '' }}</textarea></label>
             <button class="button primary" type="submit">{{ '保存我的画像' if profile else '建立我的画像' }}</button>
           </form>
-          <div class="record-card">
-            <div class="section-heading compact"><div><p class="eyebrow">OPTIONAL VIDEO REVIEW</p><h3>录一段简单的视频</h3></div><span class="duration">最多 15 秒</span></div>
-            <p class="hint">对镜头自然介绍自己或聊一个熟悉的话题即可。视频建议会写入当前账号的创作者画像。</p>
-            <input id="analysis-profile" type="hidden" value="{{ profile['id'] if profile else '' }}">
-            <div class="preview-wrap"><video id="camera-preview" autoplay muted playsinline></video><div id="preview-empty" class="preview-empty">摄像头预览会显示在这里</div></div>
-            <div class="record-controls"><button id="start-recording" class="button secondary" type="button">开启摄像头并录制</button><button id="stop-recording" class="button quiet" type="button" disabled>停止</button><button id="analyze-recording" class="button primary" type="button" disabled>分析并给建议</button></div>
-            <label class="consent"><input id="analysis-consent" type="checkbox"><span>我同意将视频抽取的最多 4 帧画面和录音发送给我连接的个人 AI 分析。我知道原始视频不会上传或保存。</span></label>
-            <p id="record-status" class="status" role="status"></p>
-          </div>
-          <div id="analysis-result" class="analysis-result" hidden></div>
+          <p id="record-status" class="status" role="status"></p>
           <div id="profile-list" class="profile-list">
             {% for profile in profiles %}
               <article class="profile-card" data-profile-id="{{ profile['id'] }}">
@@ -104,11 +79,10 @@
         </section>
         <section class="panel favorites-panel">
           <div class="section-heading"><div><p class="eyebrow">BLOGGER LIBRARY</p><h2>我喜欢的博主</h2></div><span class="counter" id="favorite-count">{{ favorites|length }} 个</span></div>
-          <p class="section-copy">粘贴博主主页链接即可。系统会自动识别平台，并提取公开主页的标题、简介和可见内容；如果连接了个人 AI，还会整理内容领域与表达特点。</p>
+          <p class="section-copy">仅保存主页链接，方便日后访问。工作室不会读取网页或生成预览。</p>
           <form id="favorite-form" class="favorite-form">
             <label>博主主页链接<input name="profile_url" type="url" placeholder="粘贴抖音、小红书、B站等主页链接" required></label>
-            <p class="hint">只读取链接对应的公开页面。部分平台需要登录或会限制抓取，遇到限制时仍会保存链接并说明原因。</p>
-            <button class="button secondary" type="submit">识别并加入博主库</button>
+            <button class="button secondary" type="submit">加入博主库</button>
             <p id="favorite-status" class="status" role="status"></p>
           </form>
           <div id="favorite-list" class="favorite-list">
@@ -116,8 +90,6 @@
               <article class="favorite-card" data-favorite-id="{{ favorite['id'] }}">
                 <div class="card-head"><div><p class="eyebrow">{{ favorite['platform'] or '创作者' }}{% if favorite['niche'] %} · {{ favorite['niche'] }}{% endif %}</p><h3>{{ favorite['name'] }}</h3></div><button class="icon-button delete-favorite" type="button" aria-label="从我的博主库移除 {{ favorite['name'] }}">×</button></div>
                 {% if favorite['profile_url'] %}<a class="profile-link" href="{{ favorite['profile_url'] }}" target="_blank" rel="noreferrer">查看主页 ↗</a>{% endif %}
-                {% if favorite['page_description'] %}<p class="profile-meta">{{ favorite['page_description'] }}</p>{% endif %}
-                {% if favorite['analysis'] %}<details class="recognition-details"><summary>查看自动识别结果</summary><pre>{{ favorite['analysis'] }}</pre></details>{% elif favorite['notes'] %}<p class="profile-meta">{{ favorite['notes'] }}</p>{% endif %}
               </article>
             {% else %}
               <div id="empty-favorites" class="empty-state">添加你喜欢的博主，逐渐积累灵感来源。</div>
@@ -162,7 +134,7 @@
             <div id="column-list" class="workflow-items"><div class="empty-state">保存栏目后会显示在这里。</div></div></section>
         </div>
       </section>
-      <p class="privacy-note">普通账号只能访问自己的工作空间；具有管理员权限的运营者可在管理后台查看各账号资料。视频在浏览器本地抽帧；只有你勾选授权并点击“分析”后，画面帧和录音才会发送给你连接的个人 AI。</p>
+      <p class="privacy-note">普通账号只能访问自己的工作空间。管理员可在后台查看账号资料。</p>
     {% endif %}
   </main>
 </body>

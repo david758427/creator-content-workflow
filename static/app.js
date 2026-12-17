@@ -14,127 +14,10 @@
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
   }[c]));
 
-  const aiSettingsForm = document.getElementById('ai-settings-form');
-  const aiSettingsStatus = document.getElementById('ai-settings-status');
-  const aiSettingsDelete = document.getElementById('ai-settings-delete');
-  const aiChatForm = document.getElementById('ai-chat-form');
-  const aiChatInput = document.getElementById('ai-chat-input');
-  const aiChatMessages = document.getElementById('ai-chat-messages');
-  let aiConfigured = false;
-  const aiConversation = [];
-
-  if (aiSettingsForm) {
-    const keyField = aiSettingsForm.elements.api_key;
-    const providerField = aiSettingsForm.elements.provider;
-    const modelField = aiSettingsForm.elements.model;
-    request('/api/ai/settings', 'GET', null).then((settings) => {
-      aiConfigured = settings.configured;
-      providerField.replaceChildren(...settings.providers.map((provider) =>
-        new Option(provider === 'openai' ? 'OpenAI' : provider, provider)));
-      if (settings.configured && !settings.providers.includes(settings.provider)) {
-        providerField.add(new Option(`${settings.provider}（暂不可用）`, settings.provider));
-      }
-      providerField.value = settings.provider;
-      modelField.value = settings.model || 'gpt-4.1-mini';
-      aiSettingsDelete.hidden = !aiConfigured;
-      aiSettingsStatus.textContent = aiConfigured
-        ? `已连接个人 AI（${settings.model}）。保存新 Key 可替换；留空会保留现有 Key。`
-        : '尚未连接个人 AI。请填写所选服务商的 API Key。';
-    }).catch((error) => { aiSettingsStatus.textContent = error.message; });
-
-    aiSettingsForm.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      const submit = aiSettingsForm.querySelector('[type="submit"]');
-      submit.disabled = true;
-      aiSettingsStatus.textContent = '正在安全保存…';
-      try {
-        const settings = await request('/api/ai/settings', 'POST', {
-          api_key: keyField.value,
-          provider: providerField.value,
-          model: modelField.value.trim(),
-        });
-        aiConfigured = settings.configured;
-        keyField.value = '';
-        aiSettingsDelete.hidden = !aiConfigured;
-        aiSettingsStatus.textContent = `已连接个人 AI（${settings.model}）。AI 对话和内容生产将使用你的账号。`;
-      } catch (error) {
-        aiSettingsStatus.textContent = error.message;
-        aiSettingsStatus.classList.add('error-text');
-      } finally {
-        submit.disabled = false;
-      }
-    });
-
-    aiSettingsDelete.addEventListener('click', async () => {
-      aiSettingsDelete.disabled = true;
-      try {
-        await request('/api/ai/settings', 'DELETE', {});
-        aiConfigured = false;
-        aiSettingsDelete.hidden = true;
-        aiSettingsStatus.textContent = '已移除个人 AI Key；之后的 AI 功能需要重新配置。';
-      } catch (error) {
-        aiSettingsStatus.textContent = error.message;
-      } finally {
-        aiSettingsDelete.disabled = false;
-      }
-    });
-  }
-
-  if (aiChatForm) {
-    const appendChatMessage = (role, content, error = false) => {
-      const message = document.createElement('p');
-      message.className = `ai-chat-message ${role}${error ? ' error-text' : ''}`;
-      message.textContent = content;
-      aiChatMessages.append(message);
-      aiChatMessages.scrollTop = aiChatMessages.scrollHeight;
-    };
-    aiChatForm.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      const content = aiChatInput.value.trim();
-      if (!content) return;
-      aiChatInput.value = '';
-      aiChatMessages.querySelector('.hint')?.remove();
-      aiConversation.push({ role: 'user', content });
-      appendChatMessage('user', content);
-      const sendButton = aiChatForm.querySelector('button');
-      sendButton.disabled = true;
-      try {
-        const result = await request('/api/ai/chat', 'POST', { messages: aiConversation.slice(-20) });
-        aiConversation.push({ role: 'assistant', content: result.reply });
-        appendChatMessage('assistant', result.reply);
-      } catch (error) {
-        aiConversation.pop();
-        appendChatMessage('assistant', error.message, true);
-        aiChatInput.value = content;
-      } finally {
-        sendButton.disabled = false;
-        aiChatInput.focus();
-      }
-    });
-  }
-
   const profileForm = document.getElementById('profile-form');
   if (profileForm) {
-    const profileSelect = document.getElementById('analysis-profile');
     const favoriteList = document.getElementById('favorite-list');
     const status = document.getElementById('record-status');
-    const preview = document.getElementById('camera-preview');
-    const emptyPreview = document.getElementById('preview-empty');
-    const startButton = document.getElementById('start-recording');
-    const stopButton = document.getElementById('stop-recording');
-    const analyzeButton = document.getElementById('analyze-recording');
-    const resultBox = document.getElementById('analysis-result');
-    const consent = document.getElementById('analysis-consent');
-    let stream = null;
-    let videoRecorder = null;
-    let audioRecorder = null;
-    let videoParts = [];
-    let audioParts = [];
-    let videoBlob = null;
-    let audioBlob = null;
-    let previewUrl = null;
-    let maxDurationTimer = null;
-
     const setStatus = (message, isError = false) => {
       status.textContent = message;
       status.classList.toggle('error-text', isError);
@@ -146,7 +29,6 @@
       const payload = Object.fromEntries(form.entries());
       try {
         const created = await request('/api/profiles', 'POST', payload);
-        profileSelect.value = String(created.id);
         setStatus(created.updated ? '画像已更新。' : '画像已建立。');
         window.location.reload();
       } catch (error) {
@@ -162,7 +44,7 @@
       const submit = formElement.querySelector('button[type="submit"]');
       const favoriteStatus = document.getElementById('favorite-status');
       submit.disabled = true;
-      submit.textContent = '正在读取公开主页…';
+      submit.textContent = '正在保存链接…';
       favoriteStatus.textContent = '';
       favoriteStatus.classList.remove('error-text');
       try {
@@ -173,18 +55,18 @@
         card.dataset.favoriteId = created.id;
         const safeUrl = /^https:\/\//i.test(created.profile_url || '') ? created.profile_url : '';
         const link = safeUrl ? `<a class="profile-link" href="${escapeHTML(safeUrl)}" target="_blank" rel="noreferrer">查看主页 ↗</a>` : '';
-        card.innerHTML = `<div class="card-head"><div><p class="eyebrow">${escapeHTML(created.platform || '创作者')}</p><h3>${escapeHTML(created.page_title || created.name)}</h3></div><button class="icon-button delete-favorite" type="button" aria-label="从我的博主库移除 ${escapeHTML(created.name)}">×</button></div>${link}${created.page_description ? `<p class="profile-meta">${escapeHTML(created.page_description)}</p>` : ''}${created.analysis ? `<details class="recognition-details" open><summary>自动识别结果</summary><pre>${escapeHTML(created.analysis)}</pre></details>` : ''}`;
+        card.innerHTML = `<div class="card-head"><h3>${escapeHTML(created.name)}</h3><button class="icon-button delete-favorite" type="button" aria-label="移除链接">×</button></div>${link}`;
         favoriteList.prepend(card);
         formElement.reset();
         const count = document.getElementById('favorite-count');
         count.textContent = `${favoriteList.querySelectorAll('.favorite-card').length} 个`;
-        favoriteStatus.textContent = created.ai_recognized ? '主页已读取，AI 内容识别完成。' : '主页链接已加入；下方已显示自动提取结果或抓取限制。';
+        favoriteStatus.textContent = '主页链接已保存。';
       } catch (error) {
         favoriteStatus.textContent = error.message;
         favoriteStatus.classList.add('error-text');
       } finally {
         submit.disabled = false;
-        submit.textContent = '识别并加入博主库';
+        submit.textContent = '加入博主库';
       }
     });
 
@@ -198,120 +80,6 @@
           if (!favoriteList.querySelector('.favorite-card')) favoriteList.innerHTML = '<div id="empty-favorites" class="empty-state">添加你喜欢的博主，逐渐积累灵感来源。</div>';
           document.getElementById('favorite-count').textContent = `${favoriteList.querySelectorAll('.favorite-card').length} 个`;
         } catch (error) { window.alert(error.message); }
-      }
-    });
-
-    startButton.addEventListener('click', async () => {
-      if (!profileSelect.value) return setStatus('请先选择或保存一位创作者。', true);
-      if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return setStatus('当前浏览器不支持摄像头录制。', true);
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 960 } }, audio: true });
-        preview.srcObject = stream;
-        preview.controls = false;
-        preview.classList.add('active');
-        emptyPreview.hidden = true;
-        videoParts = [];
-        audioParts = [];
-        videoRecorder = new MediaRecorder(stream);
-        videoRecorder.ondataavailable = (event) => { if (event.data.size) videoParts.push(event.data); };
-        videoRecorder.start(250);
-        const audioTracks = stream.getAudioTracks();
-        if (audioTracks.length) {
-          audioRecorder = new MediaRecorder(new MediaStream(audioTracks));
-          audioRecorder.ondataavailable = (event) => { if (event.data.size) audioParts.push(event.data); };
-          audioRecorder.start(250);
-        } else audioRecorder = null;
-        startButton.disabled = true;
-        stopButton.disabled = false;
-        analyzeButton.disabled = true;
-        resultBox.hidden = true;
-        setStatus('正在录制。自然地介绍自己或聊一个熟悉的话题即可。');
-        maxDurationTimer = window.setTimeout(() => stopRecording(), 15000);
-      } catch (error) {
-        setStatus(`无法开启摄像头：${error.message}`, true);
-      }
-    });
-
-    async function stopRecording() {
-      if (!videoRecorder || videoRecorder.state === 'inactive') return;
-      window.clearTimeout(maxDurationTimer);
-      const stopped = [new Promise((resolve) => videoRecorder.addEventListener('stop', resolve, { once: true }))];
-      if (audioRecorder) stopped.push(new Promise((resolve) => audioRecorder.addEventListener('stop', resolve, { once: true })));
-      videoRecorder.stop();
-      if (audioRecorder?.state !== 'inactive') audioRecorder?.stop();
-      await Promise.all(stopped);
-      videoBlob = new Blob(videoParts, { type: videoRecorder.mimeType || 'video/webm' });
-      audioBlob = audioParts.length ? new Blob(audioParts, { type: audioRecorder.mimeType || 'audio/webm' }) : null;
-      stream?.getTracks().forEach((track) => track.stop());
-      stream = null;
-      preview.srcObject = null;
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-      previewUrl = URL.createObjectURL(videoBlob);
-      preview.src = previewUrl;
-      preview.controls = true;
-      startButton.disabled = false;
-      stopButton.disabled = true;
-      analyzeButton.disabled = !consent.checked;
-      setStatus('录制完成。原视频仅暂存在浏览器内存，分析前可先预览。');
-    }
-    stopButton.addEventListener('click', stopRecording);
-    consent.addEventListener('change', () => { analyzeButton.disabled = !consent.checked || !videoBlob; });
-
-    async function captureFrames(blob) {
-      const source = document.createElement('video');
-      source.muted = true;
-      source.playsInline = true;
-      source.src = URL.createObjectURL(blob);
-      await new Promise((resolve, reject) => {
-        source.onloadedmetadata = resolve;
-        source.onerror = () => reject(new Error('无法读取刚才录制的视频。'));
-        source.load();
-      });
-      const duration = Math.max(0.1, Math.min(source.duration || 15, 15));
-      const canvas = document.createElement('canvas');
-      const scale = Math.min(1, 768 / Math.max(source.videoWidth, source.videoHeight));
-      canvas.width = Math.max(1, Math.round(source.videoWidth * scale));
-      canvas.height = Math.max(1, Math.round(source.videoHeight * scale));
-      const frames = [];
-      for (const ratio of [0.16, 0.42, 0.68, 0.9]) {
-        source.currentTime = Math.min(duration - 0.04, duration * ratio);
-        await new Promise((resolve) => { source.onseeked = resolve; });
-        const context = canvas.getContext('2d');
-        context.drawImage(source, 0, 0, canvas.width, canvas.height);
-        frames.push(canvas.toDataURL('image/jpeg', 0.72));
-      }
-      URL.revokeObjectURL(source.src);
-      return frames;
-    }
-
-    const readBase64 = (blob) => new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result).split(',', 2)[1] || '');
-      reader.onerror = () => reject(new Error('无法读取录音。'));
-      reader.readAsDataURL(blob);
-    });
-
-    analyzeButton.addEventListener('click', async () => {
-      if (!consent.checked) return setStatus('请先勾选视频分析授权。', true);
-      if (!videoBlob || !profileSelect.value) return setStatus('请先选择创作者并录制短视频。', true);
-      analyzeButton.disabled = true;
-      setStatus('正在提取画面并分析表达特征，请稍候……');
-      try {
-        const frames = await captureFrames(videoBlob);
-        const audioBase64 = audioBlob ? await readBase64(audioBlob) : '';
-        const data = await request('/api/analyze', 'POST', {
-          profile_id: Number(profileSelect.value),
-          consent: true,
-          frames,
-          audio_base64: audioBase64,
-        });
-        resultBox.textContent = data.analysis;
-        resultBox.hidden = false;
-        setStatus('分析完成。结果已保存到当前账号的创作者空间。');
-      } catch (error) {
-        setStatus(error.message, true);
-      } finally {
-        analyzeButton.disabled = !consent.checked;
       }
     });
 
@@ -444,7 +212,7 @@
           <p><b>栏目目标</b>${escapeHTML(item.goal)}</p><p><b>内容形式</b>${escapeHTML(item.format)}</p>
           <p><b>更新节奏</b>${escapeHTML(item.cadence)}</p>${item.hypothesis ? `<p><b>测试假设</b>${escapeHTML(item.hypothesis)}</p>` : ''}<p>${escapeHTML(item.reason)}</p>
           <button class="button secondary choose-column-recommendation" data-index="${index}" type="button">选择并加入栏目</button></article>`).join('');
-        status.textContent = data.ai_recommended ? '根据你的画像与博主库生成了专属建议。' : '这是基于现有画像的基础建议；配置 AI 后可获得更细的个性化策划。';
+        status.textContent = '已根据画像生成基础建议。';
       } catch (error) { status.textContent = error.message; status.classList.add('error-text'); }
       finally { recommendColumnsButton.disabled = false; }
     });
@@ -501,7 +269,7 @@
           makeScript.textContent = '正在生成…';
           const result = await request(`/api/topics/${card.dataset.topicId}/script`, 'POST', {});
           await refreshWorkflow();
-          columnList.querySelector('.topic-status')?.replaceChildren(document.createTextNode(result.ai_generated ? '已用你的 AI 生成并保存脚本。' : '脚本草稿已保存（连接个人 AI 后可生成完整成稿）。'));
+          columnList.querySelector('.topic-status')?.replaceChildren(document.createTextNode('模板脚本已保存。'));
         } else if (deleteColumn) {
           const card = deleteColumn.closest('[data-column-id]');
           if (!window.confirm('删除栏目也会删除它下面的选题和脚本，确定继续吗？')) return;
