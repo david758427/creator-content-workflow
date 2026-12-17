@@ -30,14 +30,24 @@
     const submit = aiSettingsForm.querySelector('[type="submit"]');
     let settingsReady = false;
     const defaultModels = new Map([...providerField.options].map((option) => [option.value, option.dataset.defaultModel]));
+    let selectionChanged = false;
     providerField.addEventListener('change', () => {
+      selectionChanged = true;
       modelField.value = defaultModels.get(providerField.value) || '';
       keyField.value = '';
       if (!settingsReady) return;
       aiSettingsStatus.textContent = '请填写所选服务商的 API Key。默认模型可以手动修改。';
     });
+    modelField.addEventListener('input', () => { selectionChanged = true; });
     request('/api/ai/settings', 'GET', null).then((settings) => {
+      if (settings.enabled === false) {
+        aiSettingsStatus.textContent = '服务器已关闭个人 AI。可以预览模型，暂时不能保存或调用。';
+        return;
+      }
       if (!Array.isArray(settings.providers) || !settings.providers.length) throw new Error('服务商列表为空');
+      const selected = providerField.value;
+      const editedModel = modelField.value;
+      defaultModels.clear();
       providerField.replaceChildren(...settings.providers.map(({ id, label, default_model }) => {
         defaultModels.set(id, default_model);
         return new Option(label, id);
@@ -47,6 +57,13 @@
       }
       providerField.value = settings.provider;
       modelField.value = settings.model || defaultModels.get(settings.provider) || '';
+      if (selectionChanged && defaultModels.has(selected)) {
+        providerField.value = selected;
+        modelField.value = editedModel;
+      }
+      keyField.disabled = false;
+      aiChatForm.querySelector('textarea').disabled = false;
+      aiChatForm.querySelector('button').disabled = false;
       settingsReady = true;
       aiConfigured = settings.configured;
       submit.disabled = false;
